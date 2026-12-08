@@ -160,10 +160,21 @@ export async function getStreamingMovies(): Promise<StreamingResponse> {
 
     const settled = await Promise.allSettled(
       STREAMING_SOURCES.map(async (src) => {
-        const res = await fetchWithTimeout(src.url, { headers: BROWSER_HEADERS }, 10000);
-        if (!res.ok) return { service: src.service, tiles: [] as ParsedTile[] };
-        const html = await res.text();
-        return { service: src.service, tiles: parseBrowseHtml(html) };
+        // RT 404s when ?page=N exceeds what a feed offers (e.g. Hulu and
+        // Fandango at Home currently top out at page 4), so step down a page
+        // at a time. Capped to stay well under the Workers subrequest limit.
+        let url = src.url;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const res = await fetchWithTimeout(url, { headers: BROWSER_HEADERS }, 10000);
+          if (res.ok) {
+            const html = await res.text();
+            return { service: src.service, tiles: parseBrowseHtml(html) };
+          }
+          const page = Number(new URL(url).searchParams.get('page') ?? '1');
+          if (res.status !== 404 || page <= 1) break;
+          url = url.replace(/([?&]page=)\d+/, `$1${page - 1}`);
+        }
+        return { service: src.service, tiles: [] as ParsedTile[] };
       })
     );
 
