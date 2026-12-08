@@ -80,7 +80,10 @@ export function scorePopularity(m: PopularityInput): {
 
   const popularity = Math.round(clamp(score) * 100);
   const missedInTheaters = m.theatricalRelease === 'wide' || (m.boxOfficeUsd ?? 0) >= 10_000_000;
-  const lesserKnown = m.enriched ? popularity < 30 && !(rank && rank <= 150) && !missedInTheaters : false;
+  // Brand-new titles the snapshot hasn't enriched yet get the benefit of the
+  // doubt if RT shows any sign of life; titles with no scores and no rank are noise.
+  const pending = !m.enriched && (m.criticsScore !== null || m.audienceScore !== null || rank !== null);
+  const lesserKnown = !pending && popularity < 30 && !(rank && rank <= 150) && !missedInTheaters;
 
   return { popularity, lesserKnown, missedInTheaters };
 }

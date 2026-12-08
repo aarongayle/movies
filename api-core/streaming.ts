@@ -101,6 +101,8 @@ export async function getStreamingMovies(): Promise<StreamingResponse> {
     const allServices = new Set<string>();
     for (const m of byId.values()) {
       if (m.streamingDate > today) continue;
+      // No RT scores and not on the popularity chart: pure noise (and ~40% of the payload).
+      if (m.criticsScore === null && m.audienceScore === null && !rankOf(m.id)) continue;
       const meta = m.meta;
       const base = {
         criticsScore: m.criticsScore,
@@ -113,6 +115,10 @@ export async function getStreamingMovies(): Promise<StreamingResponse> {
         popularRank: rankOf(m.id),
       };
       const derived = scorePopularity({ ...base, enriched: Boolean(meta) });
+      // RT's "Prime Video" list includes Amazon rentals. If it's also rentable on
+      // Digital (Fandango at Home), Prime is almost certainly rent/buy too, not
+      // included with Prime, so don't advertise it as a Prime Video stream.
+      if (m.services.includes('Digital')) m.services = m.services.filter((s) => s !== 'Prime Video');
       m.services.sort((a, b) => SERVICE_ORDER.indexOf(a) - SERVICE_ORDER.indexOf(b));
       m.services.forEach((s) => allServices.add(s));
       movies.push({
