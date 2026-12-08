@@ -397,7 +397,7 @@ export function App() {
             ? 'Streaming release dates & scores via Rotten Tomatoes.'
             : 'Click any showtime to jump straight to ticket checkout.'}
         </span>
-        <span>movies.gale.dev · AMC · Regal · Rotten Tomatoes</span>
+        <span>movies.gayle.dev · AMC · Regal · Rotten Tomatoes</span>
       </footer>
     </div>
   );
