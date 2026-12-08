@@ -1034,3 +1034,18 @@ a.rt-card:hover {
     width: 100%;
   }
 }
+
+/* Streaming: size/popularity line */
+.streaming-size-meta {
+  margin-top: 3px;
+  color: var(--ink-muted);
+  column-gap: 12px;
+}
+
+.trending-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--fresh);
+  font-weight: 500;
+}

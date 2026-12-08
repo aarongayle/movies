@@ -1,0 +1,52 @@
+name: Streaming data
+
+# Builds the streaming snapshot (RT lists + per-movie size signals) and publishes
+# it to the `data` branch, which the live /api/streaming reads via
+# raw.githubusercontent.com. Incremental: reuses the previous snapshot and only
+# refetches stale movie pages.
+on:
+  schedule:
+    - cron: '23 10,22 * * *' # ~4-5am and ~4-5pm Central
+  workflow_dispatch:
+    inputs:
+      max_fetches:
+        description: Max RT movie pages to fetch this run
+        default: '800'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: streaming-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Fetch previous snapshot
+        run: |
+          git fetch --depth=1 origin data && git show origin/data:streaming.json > /tmp/prev.json || echo '{}' > /tmp/prev.json
+
+      - name: Build snapshot
+        run: npx tsx scripts/build-streaming-data.ts /tmp/streaming.json --prev /tmp/prev.json --max-fetches "${{ inputs.max_fetches || '800' }}"
+
+      - name: Publish to data branch
+        run: |
+          mkdir -p /tmp/publish && cd /tmp/publish
+          git init -q -b data
+          cp /tmp/streaming.json .
+          git add streaming.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Streaming snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data

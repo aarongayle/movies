@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Search, X } from 'lucide-react';
+import { ArrowUpRight, Flame, Search, X } from 'lucide-react';
 import { fetchStreamingMovies } from '../api';
 import type { RottenTomatoesInfo, StreamingMovie, StreamingResponse, StreamingSortBy } from '../types';
 import { ScoreBadge } from './ScoreBadge';
@@ -34,14 +34,27 @@ function formatRelativeAge(streamingIso: string, todayIso: string): string {
   return months === 1 ? '1 month ago' : `${months} months ago`;
 }
 
+function formatMoney(usd: number): string {
+  if (usd >= 1e9) return `$${(usd / 1e9).toFixed(1)}B`;
+  if (usd >= 1e8) return `$${Math.round(usd / 1e6)}M`;
+  if (usd >= 1e6) return `$${(usd / 1e6).toFixed(1)}M`;
+  return `$${Math.round(usd / 1e3)}K`;
+}
+
+function formatMonthYear(iso: string): string {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
 function toRtInfo(movie: StreamingMovie): RottenTomatoesInfo {
   return {
     criticsScore: movie.criticsScore,
     criticsCertified: movie.criticsCertified,
-    criticsReviewCount: null,
+    criticsReviewCount: movie.criticReviewCount,
     audienceScore: movie.audienceScore,
     audienceCertified: movie.audienceCertified,
-    audienceRatingCount: null,
+    audienceRatingCount: movie.audienceRatingCount
+      ? `${movie.audienceRatingCount.toLocaleString('en-US')}+ ${movie.audienceVerified ? 'verified ratings' : 'ratings'}`
+      : null,
     consensus: null,
     url: movie.rtUrl,
     matchedTitle: movie.title,
@@ -63,8 +76,10 @@ export function StreamingView() {
   const [customInput, setCustomInput] = useState<string>('3');
   const [minScore, setMinScore] = useState<number>(0);
   const [selectedService, setSelectedService] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<StreamingSortBy>('critics');
+  const [sortBy, setSortBy] = useState<StreamingSortBy>('popular');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [missedOnly, setMissedOnly] = useState<boolean>(false);
+  const [showLesserKnown, setShowLesserKnown] = useState<boolean>(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,12 +117,13 @@ export function StreamingView() {
     return subtractMonthsIso(todayIso, months);
   }, [data?.today, months]);
 
-  const { visibleMovies, hiddenByScoreCount } = useMemo(() => {
-    if (!data) return { visibleMovies: [], hiddenByScoreCount: 0 };
+  const { visibleMovies, hiddenByScoreCount, hiddenLesserCount } = useMemo(() => {
+    if (!data) return { visibleMovies: [], hiddenByScoreCount: 0, hiddenLesserCount: 0 };
 
     const q = searchQuery.trim().toLowerCase();
     const list: StreamingMovie[] = [];
     let hiddenScore = 0;
+    let hiddenLesser = 0;
 
     for (const movie of data.movies) {
       if (movie.streamingDate < cutoff.iso || movie.streamingDate > data.today) continue;
@@ -115,6 +131,14 @@ export function StreamingView() {
       if (selectedService !== 'all' && !movie.services.includes(selectedService)) continue;
 
       if (q && !movie.title.toLowerCase().includes(q)) continue;
+
+      if (missedOnly && !movie.missedInTheaters) continue;
+
+      // Searching by name should always find it, however obscure.
+      if (!showLesserKnown && !q && movie.lesserKnown) {
+        hiddenLesser++;
+        continue;
+      }
 
       if (minScore > 0 && getEffectiveScore(movie) < minScore) {
         hiddenScore++;
@@ -124,36 +148,29 @@ export function StreamingView() {
       list.push(movie);
     }
 
+    const byPopularity = (a: StreamingMovie, b: StreamingMovie) =>
+      b.popularity - a.popularity || b.streamingDate.localeCompare(a.streamingDate);
+    const desc = (x: number | null, y: number | null) => (y ?? -1) - (x ?? -1);
+
     list.sort((a, b) => {
-      if (sortBy === 'critics') {
-        const ac = a.criticsScore ?? -1;
-        const bc = b.criticsScore ?? -1;
-        if (bc !== ac) return bc - ac;
-        const aa = a.audienceScore ?? -1;
-        const ba = b.audienceScore ?? -1;
-        if (ba !== aa) return ba - aa;
-        return b.streamingDate.localeCompare(a.streamingDate);
+      switch (sortBy) {
+        case 'popular':
+          return byPopularity(a, b);
+        case 'boxOffice':
+          return desc(a.boxOfficeUsd, b.boxOfficeUsd) || byPopularity(a, b);
+        case 'critics':
+          return desc(a.criticsScore, b.criticsScore) || byPopularity(a, b);
+        case 'audience':
+          return desc(a.audienceScore, b.audienceScore) || byPopularity(a, b);
+        case 'newest':
+          return b.streamingDate.localeCompare(a.streamingDate) || b.popularity - a.popularity;
+        default:
+          return a.title.localeCompare(b.title);
       }
-      if (sortBy === 'audience') {
-        const aa = a.audienceScore ?? -1;
-        const ba = b.audienceScore ?? -1;
-        if (ba !== aa) return ba - aa;
-        const ac = a.criticsScore ?? -1;
-        const bc = b.criticsScore ?? -1;
-        if (bc !== ac) return bc - ac;
-        return b.streamingDate.localeCompare(a.streamingDate);
-      }
-      if (sortBy === 'newest') {
-        if (b.streamingDate !== a.streamingDate) {
-          return b.streamingDate.localeCompare(a.streamingDate);
-        }
-        return (b.criticsScore ?? -1) - (a.criticsScore ?? -1);
-      }
-      return a.title.localeCompare(b.title);
     });
 
-    return { visibleMovies: list, hiddenByScoreCount: hiddenScore };
-  }, [data, cutoff.iso, selectedService, searchQuery, minScore, sortBy]);
+    return { visibleMovies: list, hiddenByScoreCount: hiddenScore, hiddenLesserCount: hiddenLesser };
+  }, [data, cutoff.iso, selectedService, searchQuery, minScore, sortBy, missedOnly, showLesserKnown]);
 
   return (
     <>
@@ -220,6 +237,23 @@ export function StreamingView() {
 
         <div className="controls-row">
           <div className="filter-groups">
+            <div className="segmented" role="group" aria-label="Release type">
+              <button
+                type="button"
+                className={`seg-btn ${!missedOnly ? 'active' : ''}`}
+                onClick={() => setMissedOnly(false)}
+              >
+                Everything
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${missedOnly ? 'active' : ''}`}
+                onClick={() => setMissedOnly(true)}
+                title="Movies that had a real theatrical run (wide release or $10M+ box office)"
+              >
+                Missed in theaters
+              </button>
+            </div>
             <div className="segmented" role="group" aria-label="Minimum Rotten Tomatoes score">
               {SCORE_OPTIONS.map((opt) => (
                 <button
@@ -240,6 +274,8 @@ export function StreamingView() {
             onChange={(e) => setSortBy(e.target.value as StreamingSortBy)}
             aria-label="Sort streaming movies"
           >
+            <option value="popular">Sort: Most Popular</option>
+            <option value="boxOffice">Sort: Box Office</option>
             <option value="critics">Sort: Highest Critics Score</option>
             <option value="audience">Sort: Highest Audience Score</option>
             <option value="newest">Sort: Newest on Streaming</option>
@@ -290,6 +326,24 @@ export function StreamingView() {
                 {visibleMovies.length} {visibleMovies.length === 1 ? 'movie' : 'movies'} started streaming since{' '}
                 {cutoff.label}
               </span>
+              {hiddenLesserCount > 0 && (
+                <>
+                  {' · '}
+                  <span>{hiddenLesserCount} lesser-known hidden</span>
+                  {' · '}
+                  <button type="button" className="text-link-btn" onClick={() => setShowLesserKnown(true)}>
+                    Show
+                  </button>
+                </>
+              )}
+              {showLesserKnown && (
+                <>
+                  {' · '}
+                  <button type="button" className="text-link-btn" onClick={() => setShowLesserKnown(false)}>
+                    Hide lesser-known
+                  </button>
+                </>
+              )}
               {hiddenByScoreCount > 0 && (
                 <>
                   {' · '}
@@ -339,6 +393,24 @@ export function StreamingView() {
                             <span className="meta-sep">·</span>
                             <span>{formatRelativeAge(movie.streamingDate, data.today)}</span>
                           </div>
+                          {(movie.theatricalDate || movie.boxOfficeUsd || (movie.popularRank && movie.popularRank <= 50)) && (
+                            <div className="movie-meta streaming-size-meta">
+                              {movie.popularRank && movie.popularRank <= 50 && (
+                                <span className="trending-tag" title="Rank on Rotten Tomatoes' popular-at-home list">
+                                  <Flame size={12} />#{movie.popularRank} on RT
+                                </span>
+                              )}
+                              {movie.theatricalDate && (
+                                <span>
+                                  In theaters {formatMonthYear(movie.theatricalDate)}
+                                  {movie.theatricalRelease === 'limited' ? ' (limited)' : ''}
+                                </span>
+                              )}
+                              {movie.boxOfficeUsd && (
+                                <span title="US box office gross">{formatMoney(movie.boxOfficeUsd)} box office</span>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         <ScoreBadge rt={toRtInfo(movie)} />
@@ -385,6 +457,8 @@ export function StreamingView() {
                 onClick={() => {
                   applyMonths(6);
                   setMinScore(0);
+                  setMissedOnly(false);
+                  setShowLesserKnown(true);
                   setSelectedService('all');
                   setSearchQuery('');
                 }}

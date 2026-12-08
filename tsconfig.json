@@ -13,5 +13,5 @@
     "esModuleInterop": true,
     "types": ["node"]
   },
-  "include": ["src", "server", "api-core", "functions", "vite.config.ts"]
+  "include": ["src", "server", "scripts", "api-core", "functions", "vite.config.ts"]
 }

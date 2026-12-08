@@ -90,8 +90,8 @@ export interface ShowtimesResponse {
 export interface StreamingMovie {
   id: string;
   title: string;
-  streamingDate: string;
-  streamingDateLabel: string;
+  streamingDate: string; // ISO YYYY-MM-DD
+  streamingDateLabel: string; // e.g. "Nov 18, 2026"
   posterUrl: string | null;
   rtUrl: string;
   criticsScore: number | null;
@@ -99,11 +99,26 @@ export interface StreamingMovie {
   audienceScore: number | null;
   audienceCertified: boolean;
   services: string[];
+  // "How big is this movie" signals (from the nightly RT snapshot; null until enriched)
+  criticReviewCount: number | null;
+  audienceRatingCount: number | null; // lower bound of RT's band, e.g. 25000 for "25,000+"
+  audienceVerified: boolean;
+  boxOfficeUsd: number | null;
+  theatricalRelease: 'wide' | 'limited' | null;
+  theatricalDate: string | null; // ISO
+  distributor: string | null;
+  genres: string[];
+  popularRank: number | null; // rank on RT's "popular at home" list (1 = most popular)
+  // Derived
+  popularity: number; // 0-100 "likely to want to watch" score
+  lesserKnown: boolean;
+  missedInTheaters: boolean; // had a real theatrical run (wide release or $10M+)
 }
 
 export interface StreamingResponse {
   today: string;
   fetchedAt: string;
+  dataGeneratedAt: string | null; // when the nightly RT snapshot was built
   services: string[];
   movies: StreamingMovie[];
 }
@@ -112,4 +127,4 @@ export type AppTab = 'theaters' | 'streaming';
 export type ChainFilter = 'all' | 'AMC' | 'Regal';
 export type TimeFilter = 'all' | 'matinee' | 'evening';
 export type SortBy = 'critics' | 'audience' | 'next' | 'title';
-export type StreamingSortBy = 'critics' | 'audience' | 'newest' | 'title';
+export type StreamingSortBy = 'popular' | 'boxOffice' | 'critics' | 'audience' | 'newest' | 'title';
