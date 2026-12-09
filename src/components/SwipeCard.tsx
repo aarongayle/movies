@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Loader2, Play, Sparkles, Star, Volume2, VolumeX } from 'lucide-react';
+import { ArrowUp, EyeOff, Loader2, Play, Sparkles, Star, Volume2, VolumeX } from 'lucide-react';
 import type { SwipeMovie, TrailerResolution } from '../types';
 import { AvailabilityBadges } from './AvailabilityBadges';
 
 export type SwipeDirection = 'left' | 'right' | 'up' | 'down';
+
+export interface ExternalSwipeTrigger {
+  dir: SwipeDirection;
+  seq: number;
+}
 
 export interface DragFeedback {
   dx: number;
@@ -15,19 +20,19 @@ export interface DragFeedback {
 interface SwipeCardProps {
   movie: SwipeMovie;
   stackIndex: number; // 0 = top, 1 = next, 2 = third
-  underProgress?: number; // 0..1 from top card's live drag so card 1 scales up smoothly!
+  underProgress?: number; // 0..1 from top card's live drag so card 1 scales up smoothly
   trailer?: TrailerResolution | null;
   trailerLoading?: boolean;
   onSwipe: (direction: SwipeDirection) => void;
   onDragChange?: (feedback: DragFeedback) => void;
   onOpenInfo: (movie: SwipeMovie) => void;
   onRequestTrailer: (movie: SwipeMovie) => void;
-  externalTrigger?: SwipeDirection | null;
+  externalTrigger?: ExternalSwipeTrigger | null;
   showHoldHint?: boolean;
 }
 
 const HORIZONTAL_THRESHOLD = 95;
-const UP_THRESHOLD = 95;
+const VERTICAL_THRESHOLD = 95;
 const HOLD_DELAY_MS = 230;
 const MOVE_CANCEL_HOLD_PX = 14;
 
@@ -61,26 +66,52 @@ export function SwipeCard({
 
   const startRef = useRef<{ x: number; y: number; time: number; pointerId: number } | null>(null);
   const holdTimerRef = useRef<number | null>(null);
+  const flyTimerRef = useRef<number | null>(null);
+  const flyOutRef = useRef<SwipeDirection | null>(null);
+  const lastTriggerSeqRef = useRef<number>(0);
   const previewingRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mutedBtnClickRef = useRef(false);
 
+  // Keep latest callbacks in refs so re-renders never cancel an in-flight swipe timer
+  const onSwipeRef = useRef(onSwipe);
+  const onDragChangeRef = useRef(onDragChange);
+  onSwipeRef.current = onSwipe;
+  onDragChangeRef.current = onDragChange;
+
+  const triggerFly = (dir: SwipeDirection) => {
+    if (flyOutRef.current) return;
+    flyOutRef.current = dir;
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    previewingRef.current = false;
+    setPreviewing(false);
+    setFlyOut(dir);
+    setDrag({ x: 0, y: 0, active: false });
+    onDragChangeRef.current?.({ dx: 0, dy: 0, progress: 1, intent: dir });
+
+    flyTimerRef.current = window.setTimeout(() => {
+      flyTimerRef.current = null;
+      onDragChangeRef.current?.({ dx: 0, dy: 0, progress: 0, intent: null });
+      onSwipeRef.current(dir);
+    }, 230);
+  };
+
   // Trigger fly-out when action dock button or keyboard shortcut is pressed
   useEffect(() => {
-    if (!isTop || !externalTrigger || flyOut) return;
-    setPreviewing(false);
-    previewingRef.current = false;
-    setFlyOut(externalTrigger);
-    onDragChange?.({ dx: 0, dy: 0, progress: 1, intent: externalTrigger });
-    const t = window.setTimeout(() => {
-      onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
-      onSwipe(externalTrigger);
-    }, 240);
-    return () => window.clearTimeout(t);
-  }, [externalTrigger, isTop, flyOut, onSwipe, onDragChange]);
+    if (!isTop || !externalTrigger) return;
+    if (externalTrigger.seq === lastTriggerSeqRef.current) return;
+    lastTriggerSeqRef.current = externalTrigger.seq;
+    triggerFly(externalTrigger.dir);
+    // Intentionally depend only on isTop and externalTrigger so flyOut state changes never cancel the timer
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTop, externalTrigger]);
 
-  // Reset state whenever movie changes
+  // Reset state whenever movie changes and clean up timers only on unmount/movie swap
   useEffect(() => {
+    flyOutRef.current = null;
     setDrag({ x: 0, y: 0, active: false });
     setFlyOut(null);
     setPreviewing(false);
@@ -91,6 +122,10 @@ export function SwipeCard({
       if (holdTimerRef.current) {
         window.clearTimeout(holdTimerRef.current);
         holdTimerRef.current = null;
+      }
+      if (flyTimerRef.current) {
+        window.clearTimeout(flyTimerRef.current);
+        flyTimerRef.current = null;
       }
     };
   }, [movie.id]);
@@ -162,14 +197,15 @@ export function SwipeCard({
   const computeIntent = (dx: number, dy: number): SwipeDirection | null => {
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
-    if (dy < -24 && absY > absX * 1.15) return 'up';
+    if (dy < -24 && absY > absX * 1.1) return 'up';
+    if (dy > 24 && absY > absX * 1.1) return 'down';
     if (dx > 18 && absX >= absY * 0.85) return 'right';
     if (dx < -18 && absX >= absY * 0.85) return 'left';
     return null;
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isTop || flyOut) return;
+    if (!isTop || flyOutRef.current) return;
     if ((e.target as HTMLElement).closest('button, a')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
@@ -179,17 +215,17 @@ export function SwipeCard({
 
     clearHoldTimer();
     holdTimerRef.current = window.setTimeout(() => {
-      if (!startRef.current) return;
+      if (!startRef.current || flyOutRef.current) return;
       onRequestTrailer(movie);
       previewingRef.current = true;
       setPreviewing(true);
       setDrag({ x: 0, y: 0, active: false });
-      onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
+      onDragChangeRef.current?.({ dx: 0, dy: 0, progress: 0, intent: null });
     }, HOLD_DELAY_MS);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!startRef.current || !isTop || flyOut) return;
+    if (!startRef.current || !isTop || flyOutRef.current) return;
     const dx = e.clientX - startRef.current.x;
     const dy = e.clientY - startRef.current.y;
 
@@ -199,13 +235,16 @@ export function SwipeCard({
 
     if (previewingRef.current) return;
 
-    // Allow generous upward drag for "Seen & Loved" (Super Like style) and full left/right drag
-    const dampedY = dy < 0 ? dy * 0.85 : dy * 0.25;
+    // Smooth full 4-way drag (left, right, up for Seen & Loved, down for Seen · Meh)
+    const dampedY = dy * 0.85;
     setDrag({ x: dx, y: dampedY, active: true });
 
     const intent = computeIntent(dx, dampedY);
-    const dist = intent === 'up' ? Math.abs(dampedY) / UP_THRESHOLD : Math.abs(dx) / HORIZONTAL_THRESHOLD;
-    onDragChange?.({ dx, dy: dampedY, progress: Math.min(1, dist), intent });
+    const dist =
+      intent === 'up' || intent === 'down'
+        ? Math.abs(dampedY) / VERTICAL_THRESHOLD
+        : Math.abs(dx) / HORIZONTAL_THRESHOLD;
+    onDragChangeRef.current?.({ dx, dy: dampedY, progress: Math.min(1, dist), intent });
   };
 
   const finishGesture = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -232,22 +271,30 @@ export function SwipeCard({
     // Quick tap opens details
     if (Math.hypot(dx, dy) < 10 && elapsed < 220 && !mutedBtnClickRef.current) {
       setDrag({ x: 0, y: 0, active: false });
-      onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
+      onDragChangeRef.current?.({ dx: 0, dy: 0, progress: 0, intent: null });
       onOpenInfo(movie);
       return;
     }
 
-    // Check upward swipe -> Seen & Loved!
-    if (dy < -UP_THRESHOLD && Math.abs(dy) > Math.abs(dx) * 1.15) {
-      triggerFly('up');
-      return;
-    }
-    if (dy < -54 && velocityY > 0.48 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+    // Upward swipe -> Seen & Loved
+    if (
+      (dy < -VERTICAL_THRESHOLD && Math.abs(dy) > Math.abs(dx) * 1.1) ||
+      (dy < -54 && velocityY > 0.45 && Math.abs(dy) > Math.abs(dx) * 1.2)
+    ) {
       triggerFly('up');
       return;
     }
 
-    // Check left/right swipe -> Nope / Watch!
+    // Downward swipe -> Seen · Meh
+    if (
+      (dy > VERTICAL_THRESHOLD && Math.abs(dy) > Math.abs(dx) * 1.1) ||
+      (dy > 54 && velocityY > 0.45 && Math.abs(dy) > Math.abs(dx) * 1.2)
+    ) {
+      triggerFly('down');
+      return;
+    }
+
+    // Left/Right swipe -> Nope / Watch
     if (Math.abs(dx) > HORIZONTAL_THRESHOLD || (Math.abs(dx) > 48 && velocityX > 0.45)) {
       triggerFly(dx > 0 ? 'right' : 'left');
       return;
@@ -255,17 +302,7 @@ export function SwipeCard({
 
     // Snap back with spring
     setDrag({ x: 0, y: 0, active: false });
-    onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
-  };
-
-  const triggerFly = (dir: SwipeDirection) => {
-    setFlyOut(dir);
-    setDrag({ x: 0, y: 0, active: false });
-    onDragChange?.({ dx: 0, dy: 0, progress: 1, intent: dir });
-    window.setTimeout(() => {
-      onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
-      onSwipe(dir);
-    }, 230);
+    onDragChangeRef.current?.({ dx: 0, dy: 0, progress: 0, intent: null });
   };
 
   // Compute live stamp opacities
@@ -291,8 +328,15 @@ export function SwipeCard({
         ? Math.min(1, Math.max(0, (-drag.y - 24) / 75))
         : 0
     : 0;
+  const mehOpacity = isTop
+    ? flyOut === 'down'
+      ? 1
+      : intent === 'down'
+        ? Math.min(1, Math.max(0, (drag.y - 24) / 75))
+        : 0
+    : 0;
 
-  // Real Tinder 3-card depth physics!
+  // Real Tinder 3-card depth physics
   let transform: string;
   let opacity: number;
   let zIndex: number;
@@ -309,7 +353,7 @@ export function SwipeCard({
       transform = 'translate3d(0, -145%, 0) scale(0.92)';
       opacity = 0;
     } else if (flyOut === 'down') {
-      transform = 'translate3d(0, 120%, 0) scale(0.88)';
+      transform = 'translate3d(0, 140%, 0) scale(0.9)';
       opacity = 0;
     } else if (previewing) {
       transform = 'scale(1.015)';
@@ -462,7 +506,7 @@ export function SwipeCard({
         </div>
       )}
 
-      {/* Minimal Top Pill (clean Tinder look) */}
+      {/* Minimal Top Pill */}
       {!previewing && (
         <div className="tinder-card-top">
           <div className="tinder-card-top-pills">
@@ -502,6 +546,12 @@ export function SwipeCard({
         <div className="tinder-stamp stamp-loved" style={{ opacity: lovedOpacity }}>
           <Star size={18} fill="currentColor" />
           <span>LOVED IT</span>
+        </div>
+      )}
+      {mehOpacity > 0.04 && (
+        <div className="tinder-stamp stamp-meh" style={{ opacity: mehOpacity }}>
+          <EyeOff size={18} />
+          <span>SEEN · MEH</span>
         </div>
       )}
 

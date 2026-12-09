@@ -2668,6 +2668,11 @@ a.rt-card:hover {
   background: radial-gradient(circle at 50% 24%, rgba(42, 169, 255, 0.32), transparent 62%);
 }
 
+.tinder-shell.glow-down::before {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 76%, rgba(192, 132, 252, 0.3), transparent 62%);
+}
+
 .tinder-loading-box {
   min-height: 460px;
   display: flex;
@@ -3176,6 +3181,21 @@ a.rt-card:hover {
   box-shadow: 0 0 28px rgba(42, 169, 255, 0.45);
 }
 
+.stamp-meh {
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%) rotate(4deg);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #c084fc;
+  border: 4px solid #c084fc;
+  background: rgba(0, 0, 0, 0.48);
+  font-size: 1.25rem;
+  white-space: nowrap;
+  box-shadow: 0 0 26px rgba(192, 132, 252, 0.45);
+}
+
 /* Bottom Tinder Vignette */
 .tinder-card-vignette {
   position: absolute;
@@ -3443,9 +3463,13 @@ a.rt-card:hover {
   color: #c084fc;
   border-color: rgba(192, 132, 252, 0.35);
 }
-.dock-meh:hover {
-  background: rgba(192, 132, 252, 0.18);
+.dock-meh:hover,
+.dock-meh.is-hot {
+  background: #a855f7;
+  color: #ffffff;
   border-color: #c084fc;
+  box-shadow: 0 10px 26px rgba(168, 85, 247, 0.48);
+  transform: scale(1.1);
 }
 
 .dock-label {

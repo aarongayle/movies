@@ -38,7 +38,7 @@ import { AvailabilityBadges } from './AvailabilityBadges';
 import { MatchesListView, SoloWatchListView } from './MatchAndSoloViews';
 import { MovieDetailModal } from './MovieDetailModal';
 import { PartnersSetup } from './PartnersSetup';
-import { SwipeCard, type DragFeedback, type SwipeDirection } from './SwipeCard';
+import { SwipeCard, type DragFeedback, type ExternalSwipeTrigger, type SwipeDirection } from './SwipeCard';
 
 interface SwipeViewProps {
   zip: string;
@@ -91,7 +91,12 @@ export function SwipeView({ zip }: SwipeViewProps) {
   const [taste, setTaste] = useState<TasteSummary | null>(null);
   const [showTastePanel, setShowTastePanel] = useState(false);
   const [history, setHistory] = useState<Array<{ movie: SwipeMovie; decision: SwipeDecision }>>([]);
-  const [externalTrigger, setExternalTrigger] = useState<SwipeDirection | null>(null);
+  const [externalTrigger, setExternalTrigger] = useState<ExternalSwipeTrigger | null>(null);
+  const triggerSeqRef = useRef(0);
+  const fireTrigger = useCallback((dir: SwipeDirection) => {
+    triggerSeqRef.current += 1;
+    setExternalTrigger({ dir, seq: triggerSeqRef.current });
+  }, []);
   const [dragFeedback, setDragFeedback] = useState<DragFeedback>({
     dx: 0,
     dy: 0,
@@ -287,16 +292,16 @@ export function SwipeView({ zip }: SwipeViewProps) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        setExternalTrigger('left');
+        fireTrigger('left');
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        setExternalTrigger('right');
+        fireTrigger('right');
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setExternalTrigger('up');
+        fireTrigger('up');
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setExternalTrigger('down');
+        fireTrigger('down');
       } else if ((e.key === 'z' || e.key === 'Z') && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         handleUndo();
@@ -309,7 +314,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [subTab, detailMovie, matchOverlay, deck, handleUndo, ensureTrailer]);
+  }, [subTab, detailMovie, matchOverlay, deck, handleUndo, ensureTrailer, fireTrigger]);
 
   const openModal = (movie: SwipeMovie, autoPlay = false) => {
     ensureTrailer(movie);
@@ -691,7 +696,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
                     <button
                       type="button"
                       className={`dock-btn dock-lg dock-nope ${dragFeedback.intent === 'left' ? 'is-hot' : ''}`}
-                      onClick={() => setExternalTrigger('left')}
+                      onClick={() => fireTrigger('left')}
                       title="Not interested (Swipe Left / ←)"
                       aria-label="Nope"
                     >
@@ -704,7 +709,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
                     <button
                       type="button"
                       className={`dock-btn dock-md dock-loved ${dragFeedback.intent === 'up' ? 'is-hot' : ''}`}
-                      onClick={() => setExternalTrigger('up')}
+                      onClick={() => fireTrigger('up')}
                       title="Already seen & loved it — teaches your taste without adding to rewatch queue (Swipe Up / ↑)"
                       aria-label="Seen and loved it"
                     >
@@ -717,7 +722,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
                     <button
                       type="button"
                       className={`dock-btn dock-lg dock-watch ${dragFeedback.intent === 'right' ? 'is-hot' : ''}`}
-                      onClick={() => setExternalTrigger('right')}
+                      onClick={() => fireTrigger('right')}
                       title="Want to watch — matches with watch partners (Swipe Right / →)"
                       aria-label="Want to watch"
                     >
@@ -729,9 +734,9 @@ export function SwipeView({ zip }: SwipeViewProps) {
                   <div className="tinder-dock-item">
                     <button
                       type="button"
-                      className="dock-btn dock-sm dock-meh"
-                      onClick={() => setExternalTrigger('down')}
-                      title="Already seen it, meh (↓)"
+                      className={`dock-btn dock-sm dock-meh ${dragFeedback.intent === 'down' ? 'is-hot' : ''}`}
+                      onClick={() => fireTrigger('down')}
+                      title="Already seen it, meh (Swipe Down / ↓)"
                       aria-label="Seen it, meh"
                     >
                       <EyeOff size={18} strokeWidth={2.2} />
@@ -747,7 +752,9 @@ export function SwipeView({ zip }: SwipeViewProps) {
                   <span className="sep">·</span>
                   <span>→ Watch</span>
                   <span className="sep">·</span>
-                  <span>Hold poster for trailer</span>
+                  <span>↓ Seen · Meh</span>
+                  <span className="sep">·</span>
+                  <span>Hold for trailer</span>
                 </p>
               </>
             ) : (
@@ -961,12 +968,12 @@ export function SwipeView({ zip }: SwipeViewProps) {
         onMarkWatched={(m) => handleMarkWatchedFromList(m, 'loved')}
         onLike={
           subTab === 'deck' && detailMovie?.id === topMovie?.id
-            ? () => setExternalTrigger('right')
+            ? () => fireTrigger('right')
             : undefined
         }
         onDislike={
           subTab === 'deck' && detailMovie?.id === topMovie?.id
-            ? () => setExternalTrigger('left')
+            ? () => fireTrigger('left')
             : undefined
         }
       />
