@@ -1,5 +1,5 @@
 import type { SwipeMovie } from './types.js';
-import enrichedData from './classicsEnriched.json' with { type: 'json' };
+import { CLASSICS_ENRICHED, type ClassicEnrichedEntry } from './classicsEnriched.js';
 
 export interface ClassicSeed {
   id: string; // Rotten Tomatoes path, e.g. "/m/the_godfather"
@@ -18,22 +18,7 @@ export interface ClassicSeed {
   paidStreaming?: string[];
 }
 
-interface EnrichedEntry {
-  posterUrl?: string | null;
-  backdropUrl?: string | null;
-  trailerPublicId?: string | null;
-  synopsis?: string | null;
-  consensus?: string | null;
-  freeStreaming?: string[];
-  paidStreaming?: string[];
-  criticsScore?: number | null;
-  audienceScore?: number | null;
-  director?: string | null;
-  cast?: string[];
-  genres?: string[];
-}
-
-const ENRICHED_MAP = enrichedData as Record<string, EnrichedEntry>;
+const ENRICHED_MAP: Record<string, ClassicEnrichedEntry> = CLASSICS_ENRICHED;
 
 export const CLASSIC_SEEDS: ClassicSeed[] = [
   // Sci-Fi & Mind-Benders
