@@ -3699,4 +3699,9 @@ a.rt-card:hover {
   .hide-xs {
     display: none;
   }
+
+  .tinder-topbar {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
 }
