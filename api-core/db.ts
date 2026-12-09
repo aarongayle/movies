@@ -47,6 +47,7 @@ export function createD1Adapter(d1: D1DatabaseLike): DbAdapter {
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS profiles (
     id TEXT PRIMARY KEY,
+    email TEXT UNIQUE,
     name TEXT NOT NULL,
     avatar_color TEXT NOT NULL DEFAULT '#b91c1c',
     token TEXT NOT NULL UNIQUE,
@@ -87,6 +88,17 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
   for (const sql of SCHEMA_STATEMENTS) {
     await db.execute(sql);
   }
+  // Safe incremental migration if profiles table pre-existed without `email`
+  try {
+    await db.execute(`ALTER TABLE profiles ADD COLUMN email TEXT`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.execute(`CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_email ON profiles(email)`);
+  } catch {
+    // Index already exists
+  }
   initializedDbs.add(db);
 }
 
@@ -100,6 +112,7 @@ interface MemoryState {
     string,
     {
       id: string;
+      email: string | null;
       name: string;
       avatar_color: string;
       token: string;

@@ -80,7 +80,7 @@ export const AVAILABLE_STREAMING_SERVICES = [
 ];
 
 async function swipeFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetch(url, { credentials: 'same-origin', ...init });
   const body = (await res.json()) as T & { error?: string };
   if (!res.ok) {
     throw new Error(body.error || `Request failed (${res.status})`);
@@ -88,69 +88,52 @@ async function swipeFetch<T>(url: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-export async function fetchSwipeBootstrap(token: string, adminKey?: string): Promise<SwipeBootstrapResponse> {
-  const params = new URLSearchParams();
-  if (token) params.set('token', token);
-  const headers: Record<string, string> = {};
-  if (adminKey) headers['x-admin-key'] = adminKey;
-  return swipeFetch<SwipeBootstrapResponse>(`/api/swipe/bootstrap?${params.toString()}`, { headers });
+export async function fetchSwipeBootstrap(): Promise<SwipeBootstrapResponse> {
+  return swipeFetch<SwipeBootstrapResponse>('/api/swipe/bootstrap');
 }
 
-export async function createSwipeProfile(
-  payload: { name: string; avatarColor?: string; services?: string[]; pairWithIds?: string[]; token?: string },
-  adminKey?: string
-): Promise<{ profile: SwipeProfile }> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (adminKey) headers['x-admin-key'] = adminKey;
-  return swipeFetch('/api/swipe/profiles', {
-    method: 'POST',
-    headers,
+export async function updateMyProfile(payload: {
+  name?: string;
+  avatarColor?: string;
+  services?: string[];
+}): Promise<{ profile: SwipeProfile }> {
+  return swipeFetch('/api/swipe/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
 }
 
-export async function updateSwipeProfileServices(
-  profileId: string,
-  services: string[],
-  token: string,
-  adminKey?: string
-): Promise<{ profile: SwipeProfile }> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (adminKey) headers['x-admin-key'] = adminKey;
-  return swipeFetch(`/api/swipe/profiles/${encodeURIComponent(profileId)}`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ services, token }),
-  });
-}
-
-export async function deleteSwipeProfile(profileId: string, token: string, adminKey?: string): Promise<void> {
-  const headers: Record<string, string> = {};
-  if (adminKey) headers['x-admin-key'] = adminKey;
-  await swipeFetch(`/api/swipe/profiles/${encodeURIComponent(profileId)}?token=${encodeURIComponent(token)}`, {
-    method: 'DELETE',
-    headers,
+export async function pairPartnerByEmail(payload: {
+  partnerEmail: string;
+  partnerName?: string;
+}): Promise<{ link: PartnerLink; partner: SwipeProfile }> {
+  return swipeFetch('/api/swipe/partners', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 }
 
 export async function setPartnerPairing(
   userAId: string,
   userBId: string,
-  paired: boolean,
-  token: string,
-  adminKey?: string
+  paired: boolean
 ): Promise<{ link?: PartnerLink; ok?: boolean }> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (adminKey) headers['x-admin-key'] = adminKey;
   return swipeFetch('/api/swipe/partners', {
     method: paired ? 'POST' : 'DELETE',
-    headers,
-    body: JSON.stringify({ userAId, userBId, token }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userAId, userBId }),
+  });
+}
+
+export async function deleteSwipeProfile(profileId: string): Promise<void> {
+  await swipeFetch(`/api/swipe/profiles/${encodeURIComponent(profileId)}`, {
+    method: 'DELETE',
   });
 }
 
 export async function fetchSwipeDeck(opts: {
-  token: string;
   zip: string;
   source: DeckSourceFilter;
   availability: AvailabilityFilter;
@@ -158,7 +141,6 @@ export async function fetchSwipeDeck(opts: {
   signal?: AbortSignal;
 }): Promise<SwipeDeckResponse> {
   const params = new URLSearchParams({
-    token: opts.token,
     zip: opts.zip,
     source: opts.source,
     availability: opts.availability,
@@ -169,7 +151,6 @@ export async function fetchSwipeDeck(opts: {
 }
 
 export async function submitSwipeVote(opts: {
-  token: string;
   movieId: string;
   decision: SwipeDecision;
   movie?: SwipeMovie;
@@ -181,17 +162,16 @@ export async function submitSwipeVote(opts: {
   });
 }
 
-export async function undoSwipeVote(token: string, movieId: string): Promise<void> {
-  const params = new URLSearchParams({ token, movieId });
+export async function undoSwipeVote(movieId: string): Promise<void> {
+  const params = new URLSearchParams({ movieId });
   await swipeFetch(`/api/swipe/vote?${params.toString()}`, { method: 'DELETE' });
 }
 
 export async function fetchSwipeMatches(
-  token: string,
   zip: string,
   signal?: AbortSignal
 ): Promise<SwipeMatchesResponse> {
-  const params = new URLSearchParams({ token, zip });
+  const params = new URLSearchParams({ zip });
   return swipeFetch<SwipeMatchesResponse>(`/api/swipe/matches?${params.toString()}`, { signal });
 }
 

@@ -1,7 +1,8 @@
--- Movie Tinder schema for Cloudflare D1 and local SQLite
+-- Movie Tinder schema for Cloudflare D1 and local SQLite (Google Federated Auth)
 
 CREATE TABLE IF NOT EXISTS profiles (
   id TEXT PRIMARY KEY,
+  email TEXT UNIQUE,
   name TEXT NOT NULL,
   avatar_color TEXT NOT NULL DEFAULT '#b91c1c',
   token TEXT NOT NULL UNIQUE,
@@ -9,6 +10,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   services_json TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_email ON profiles(email);
 
 CREATE TABLE IF NOT EXISTS partner_links (
   user_a_id TEXT NOT NULL,

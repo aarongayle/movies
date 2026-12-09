@@ -1,19 +1,16 @@
 import { useState } from 'react';
-import { Check, Copy, Link2, Plus, Trash2, Tv, UserCheck, Users } from 'lucide-react';
+import { Check, Copy, Link2, Mail, Plus, Trash2, Tv, User, Users } from 'lucide-react';
 import {
   AVAILABLE_STREAMING_SERVICES,
-  createSwipeProfile,
   deleteSwipeProfile,
+  pairPartnerByEmail,
   setPartnerPairing,
-  updateSwipeProfileServices,
+  updateMyProfile,
 } from '../api';
 import type { PartnerLink, SwipeBootstrapResponse, SwipeProfile } from '../types';
 
 interface PartnersSetupProps {
   bootstrap: SwipeBootstrapResponse;
-  activeToken: string;
-  adminKey: string;
-  onSelectToken: (token: string) => void;
   onRefresh: () => Promise<void>;
 }
 
@@ -23,101 +20,52 @@ function isPaired(links: PartnerLink[], a: string, b: string): boolean {
   return links.some((l) => (l.userAId === a && l.userBId === b) || (l.userAId === b && l.userBId === a));
 }
 
-export function PartnersSetup({
-  bootstrap,
-  activeToken,
-  adminKey,
-  onSelectToken,
-  onRefresh,
-}: PartnersSetupProps) {
+export function PartnersSetup({ bootstrap, onRefresh }: PartnersSetupProps) {
   const { currentProfile, profiles, partnerLinks, isAdmin, storageKind } = bootstrap;
 
-  const [newName, setNewName] = useState('');
-  const [newColor, setNewColor] = useState(COLOR_SWATCHES[profiles.length % COLOR_SWATCHES.length]);
-  const [autoPairWithMe, setAutoPairWithMe] = useState(true);
+  const [displayName, setDisplayName] = useState(currentProfile?.name || '');
+  const [savingName, setSavingName] = useState(false);
+
+  const [partnerEmail, setPartnerEmail] = useState('');
+  const [partnerName, setPartnerName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
-  const shareUrlFor = (profile: SwipeProfile) => {
-    if (!profile.token) return '';
-    const url = new URL(window.location.href);
-    url.searchParams.set('tab', 'swipe');
-    url.searchParams.set('u', profile.token);
-    return url.toString();
-  };
+  const appSwipeUrl = `${window.location.origin}/?tab=swipe`;
 
-  const handleCopyLink = async (profile: SwipeProfile) => {
-    const link = shareUrlFor(profile);
-    if (!link) return;
+  const handleCopyInvite = async () => {
     try {
-      await navigator.clipboard.writeText(link);
-      setCopiedId(profile.id);
-      window.setTimeout(() => setCopiedId((prev) => (prev === profile.id ? null : prev)), 2200);
+      await navigator.clipboard.writeText(appSwipeUrl);
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 2200);
     } catch {
-      window.prompt(`Personal swipe link for ${profile.name}:`, link);
+      window.prompt('Send this link to your watch partner so they can sign in with Google:', appSwipeUrl);
     }
   };
 
-  const handleAddProfile = async (e: React.FormEvent) => {
+  const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = newName.trim();
-    if (!cleaned) return;
-    setBusy(true);
+    if (!currentProfile || !displayName.trim()) return;
+    setSavingName(true);
     setError(null);
     try {
-      const pairWithIds = autoPairWithMe && currentProfile ? [currentProfile.id] : [];
-      const res = await createSwipeProfile(
-        {
-          name: cleaned,
-          avatarColor: newColor,
-          pairWithIds,
-          token: activeToken,
-        },
-        adminKey
-      );
-      setNewName('');
-      setNewColor(COLOR_SWATCHES[(profiles.length + 1) % COLOR_SWATCHES.length]);
-      if (!currentProfile && res.profile.token) {
-        onSelectToken(res.profile.token);
-      }
+      await updateMyProfile({ name: displayName.trim() });
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create profile.');
+      setError(err instanceof Error ? err.message : 'Failed to update name.');
     } finally {
-      setBusy(false);
+      setSavingName(false);
     }
   };
 
-  const handleTogglePair = async (aId: string, bId: string) => {
-    setBusy(true);
-    setError(null);
+  const handleSetColor = async (avatarColor: string) => {
+    if (!currentProfile) return;
     try {
-      const currentlyPaired = isPaired(partnerLinks, aId, bId);
-      await setPartnerPairing(aId, bId, !currentlyPaired, activeToken, adminKey);
+      await updateMyProfile({ avatarColor });
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update partner pairing.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDeleteProfile = async (profile: SwipeProfile) => {
-    if (!window.confirm(`Remove ${profile.name} and their swipe history?`)) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteSwipeProfile(profile.id, activeToken, adminKey);
-      if (currentProfile?.id === profile.id) {
-        const next = profiles.find((p) => p.id !== profile.id && p.token);
-        onSelectToken(next?.token ?? '');
-      }
-      await onRefresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete profile.');
-    } finally {
-      setBusy(false);
+      setError(err instanceof Error ? err.message : 'Failed to update color.');
     }
   };
 
@@ -128,24 +76,64 @@ export function PartnersSetup({
       ? currentProfile.services.filter((s) => s !== svc)
       : [...currentProfile.services, svc];
     try {
-      await updateSwipeProfileServices(currentProfile.id, next, activeToken, adminKey);
+      await updateMyProfile({ services: next });
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save streaming services.');
     }
   };
 
+  const handleAddPartner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const email = partnerEmail.trim().toLowerCase();
+    if (!email) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await pairPartnerByEmail({
+        partnerEmail: email,
+        partnerName: partnerName.trim() || undefined,
+      });
+      setPartnerEmail('');
+      setPartnerName('');
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to pair watch partner.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTogglePair = async (aId: string, bId: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const currentlyPaired = isPaired(partnerLinks, aId, bId);
+      await setPartnerPairing(aId, bId, !currentlyPaired);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update partner pairing.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteProfile = async (profile: SwipeProfile) => {
+    if (!window.confirm(`Remove ${profile.name} (${profile.email ?? ''}) and their swipe history?`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteSwipeProfile(profile.id);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete profile.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="partners-page">
-      {storageKind === 'memory' && (
-        <div className="setup-callout">
-          <strong>Temporary in-memory mode:</strong> Attach a Cloudflare D1 binding named <code>DB</code> to persist
-          profiles and swipes across deploys (<code>wrangler d1 create movies-db</code> &amp;{' '}
-          <code>wrangler d1 execute movies-db --remote --file=db/schema.sql</code>). Local dev automatically persists
-          to SQLite.
-        </div>
-      )}
-
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
@@ -155,6 +143,58 @@ export function PartnersSetup({
         </div>
       )}
 
+      {/* Your Google Account & Display Settings */}
+      {currentProfile && (
+        <section className="setup-card">
+          <div className="setup-card-head">
+            <div>
+              <h2 className="setup-card-title">
+                <User size={16} />
+                <span>Your Google Account</span>
+              </h2>
+              <p className="setup-card-sub">
+                Signed in as <strong>{currentProfile.email}</strong>. Your swipes, learned taste, matches, and solo
+                watchlist are stored under your Google account.
+              </p>
+            </div>
+            <span className="storage-pill" title="Active backend storage engine">
+              {storageKind === 'd1' ? 'Cloudflare D1' : storageKind === 'sqlite' ? 'SQLite' : 'Memory'}
+            </span>
+          </div>
+
+          <form className="add-profile-form" onSubmit={handleSaveName}>
+            <input
+              type="text"
+              className="setup-input"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Display name (e.g. Aaron)"
+              maxLength={40}
+              disabled={savingName}
+            />
+            <div className="swatch-row" aria-label="Avatar color">
+              {COLOR_SWATCHES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`color-swatch ${currentProfile.avatarColor === c ? 'active' : ''}`}
+                  style={{ background: c }}
+                  onClick={() => handleSetColor(c)}
+                  aria-label={`Color ${c}`}
+                />
+              ))}
+            </div>
+            <button
+              type="submit"
+              className="btn-solid"
+              disabled={savingName || !displayName.trim() || displayName.trim() === currentProfile.name}
+            >
+              {savingName ? 'Saving…' : 'Save name'}
+            </button>
+          </form>
+        </section>
+      )}
+
       {/* My Streaming Services */}
       {currentProfile && (
         <section className="setup-card">
@@ -162,10 +202,10 @@ export function PartnersSetup({
             <div>
               <h2 className="setup-card-title">
                 <Tv size={16} />
-                <span>{currentProfile.name}’s Streaming Services</span>
+                <span>Your Streaming Subscriptions</span>
               </h2>
               <p className="setup-card-sub">
-                Pick the subscriptions you already pay for so you can filter your swipe deck, matches, and solo list to
+                Select what you already subscribe to so you can filter your swipe deck, matches, and solo list to
                 included streaming.
               </p>
             </div>
@@ -190,67 +230,55 @@ export function PartnersSetup({
         </section>
       )}
 
-      {/* Watch Partners Roster & Backend Pairing */}
+      {/* Pair Watch Partners by Google Email */}
       <section className="setup-card">
         <div className="setup-card-head">
           <div>
             <h2 className="setup-card-title">
               <Users size={16} />
-              <span>Watch Partners &amp; Backend Pairing</span>
+              <span>Watch Partners</span>
             </h2>
             <p className="setup-card-sub">
-              Add yourself and any number of watch partners, pair whoever watches movies together, and send each person
-              their personal link so they can swipe from their own phone.
+              Pair with any number of watch partners using their Google email. You can add them even before they log in
+              — once they sign in with Google at <strong>movies.gayle.dev</strong>, your matches sync automatically.
             </p>
           </div>
-          <span className="storage-pill" title="Active backend storage engine">
-            {storageKind === 'd1' ? 'Cloudflare D1' : storageKind === 'sqlite' ? 'SQLite' : 'Memory'}
-          </span>
+          <button type="button" className="btn-plain" onClick={handleCopyInvite}>
+            {copiedInvite ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copiedInvite ? 'Copied invite link' : 'Copy invite link'}</span>
+          </button>
         </div>
 
-        {/* Add Profile Form */}
-        {isAdmin && (
-          <form className="add-profile-form" onSubmit={handleAddProfile}>
+        <form className="add-profile-form" onSubmit={handleAddPartner}>
+          <div className="email-input-wrap">
+            <Mail size={14} className="search-icon" />
             <input
-              type="text"
-              className="setup-input"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={profiles.length === 0 ? 'Your name (e.g. Aaron)' : 'Add watch partner (e.g. Sarah, Alex…)'}
-              maxLength={40}
+              type="email"
+              className="setup-input with-icon"
+              value={partnerEmail}
+              onChange={(e) => setPartnerEmail(e.target.value)}
+              placeholder="Partner's Google email (e.g. partner@gmail.com)"
+              required
               disabled={busy}
             />
-            <div className="swatch-row" aria-label="Avatar color">
-              {COLOR_SWATCHES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={`color-swatch ${newColor === c ? 'active' : ''}`}
-                  style={{ background: c }}
-                  onClick={() => setNewColor(c)}
-                  aria-label={`Color ${c}`}
-                />
-              ))}
-            </div>
-            {currentProfile && (
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={autoPairWithMe}
-                  onChange={(e) => setAutoPairWithMe(e.target.checked)}
-                />
-                <span>Pair with {currentProfile.name}</span>
-              </label>
-            )}
-            <button type="submit" className="btn-solid" disabled={busy || !newName.trim()}>
-              <Plus size={14} />
-              <span>Add</span>
-            </button>
-          </form>
-        )}
+          </div>
+          <input
+            type="text"
+            className="setup-input name-optional-input"
+            value={partnerName}
+            onChange={(e) => setPartnerName(e.target.value)}
+            placeholder="Nickname (optional)"
+            maxLength={40}
+            disabled={busy}
+          />
+          <button type="submit" className="btn-solid" disabled={busy || !partnerEmail.trim()}>
+            <Plus size={14} />
+            <span>Pair partner</span>
+          </button>
+        </form>
 
         {/* Roster List */}
-        {profiles.length > 0 ? (
+        {profiles.length > 0 && (
           <div className="roster-list">
             {profiles.map((p) => {
               const isMe = currentProfile?.id === p.id;
@@ -266,9 +294,11 @@ export function PartnersSetup({
                       <div>
                         <div className="roster-name-row">
                           <strong>{p.name}</strong>
-                          {isMe && <span className="you-badge">Active</span>}
+                          {isMe && <span className="you-badge">You</span>}
+                          {p.isAdmin && <span className="admin-badge">Admin</span>}
                         </div>
                         <div className="roster-stats">
+                          {p.email && <span>{p.email} · </span>}
                           {p.likeCount} likes · {p.dislikeCount} passes
                           {p.watchedCount > 0 ? ` · ${p.watchedCount} watched` : ''}
                         </div>
@@ -276,29 +306,17 @@ export function PartnersSetup({
                     </div>
 
                     <div className="roster-actions">
-                      {p.token && (
+                      {!isMe && currentProfile && isPaired(partnerLinks, currentProfile.id, p.id) && (
                         <button
                           type="button"
                           className="btn-plain"
-                          onClick={() => handleCopyLink(p)}
-                          title={`Copy personal swipe link for ${p.name}`}
+                          disabled={busy}
+                          onClick={() => handleTogglePair(currentProfile.id, p.id)}
                         >
-                          {copiedId === p.id ? <Check size={13} /> : <Copy size={13} />}
-                          <span>{copiedId === p.id ? 'Copied link' : 'Copy personal link'}</span>
+                          Unpair
                         </button>
                       )}
-                      {p.token && !isMe && (
-                        <button
-                          type="button"
-                          className="btn-plain"
-                          onClick={() => onSelectToken(p.token!)}
-                          title={`Switch to swiping as ${p.name}`}
-                        >
-                          <UserCheck size={13} />
-                          <span>Swipe as {p.name}</span>
-                        </button>
-                      )}
-                      {isAdmin && profiles.length > 1 && (
+                      {isAdmin && !isMe && (
                         <button
                           type="button"
                           className="btn-icon-danger"
@@ -312,8 +330,8 @@ export function PartnersSetup({
                     </div>
                   </div>
 
-                  {/* Pairing toggles */}
-                  {otherProfiles.length > 0 && (
+                  {/* Pairing matrix chips */}
+                  {otherProfiles.length > 0 && (isAdmin || isMe) && (
                     <div className="roster-pairs">
                       <span className="roster-pairs-label">
                         <Link2 size={12} />
@@ -322,15 +340,16 @@ export function PartnersSetup({
                       <div className="pair-chips">
                         {otherProfiles.map((other) => {
                           const linked = isPaired(partnerLinks, p.id, other.id);
+                          const canToggle = isAdmin || isMe;
                           return (
                             <button
                               key={other.id}
                               type="button"
                               className={`pair-chip ${linked ? 'linked' : ''}`}
-                              disabled={!isAdmin || busy}
+                              disabled={!canToggle || busy}
                               onClick={() => handleTogglePair(p.id, other.id)}
                               title={
-                                isAdmin
+                                canToggle
                                   ? linked
                                     ? `Click to unpair ${p.name} & ${other.name}`
                                     : `Click to pair ${p.name} & ${other.name}`
@@ -349,11 +368,6 @@ export function PartnersSetup({
                 </div>
               );
             })}
-          </div>
-        ) : (
-          <div className="empty-state">
-            <h2>Set up your first profile</h2>
-            <p>Enter your name above to start swiping, then add as many watch partners as you like.</p>
           </div>
         )}
       </section>

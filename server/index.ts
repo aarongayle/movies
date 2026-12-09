@@ -49,7 +49,10 @@ app.use('/api', express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => 
       db,
       env: {
         tmdbApiKey: process.env.TMDB_API_KEY,
-        adminKey: process.env.SWIPE_ADMIN_KEY,
+        cfAccessTeamDomain: process.env.CF_ACCESS_TEAM_DOMAIN,
+        cfAccessAud: process.env.CF_ACCESS_AUD,
+        adminEmails: process.env.ADMIN_EMAILS || 'wyliga@gmail.com',
+        devUserEmail: process.env.DEV_USER_EMAIL || 'wyliga@gmail.com',
       },
     });
     res.status(webRes.status);

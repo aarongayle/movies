@@ -1,3 +1,4 @@
+import { defaultDisplayNameFromEmail } from './cfAccessAuth.js';
 import { createMemoryFallbackStore, ensureSchema, type DbAdapter } from './db.js';
 import type { PartnerLink, SwipeDecision, SwipeMovie, SwipeProfile } from './types.js';
 import type { UserSwipeRecord } from './recommender.js';
@@ -33,6 +34,10 @@ function parseJsonArray(raw?: string | null): string[] {
   }
 }
 
+export function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
 export class SwipeStore {
   private readonly db: DbAdapter | null;
   private readonly mem = createMemoryFallbackStore();
@@ -53,7 +58,7 @@ export class SwipeStore {
     return null;
   }
 
-  async listProfiles(includeTokens: boolean): Promise<SwipeProfile[]> {
+  async listProfiles(): Promise<SwipeProfile[]> {
     const db = await this.ready();
     if (!db) {
       const profiles = [...this.mem.state.profiles.values()].sort((a, b) =>
@@ -71,9 +76,9 @@ export class SwipeStore {
         }
         return {
           id: p.id,
+          email: p.email,
           name: p.name,
           avatarColor: p.avatar_color,
-          ...(includeTokens ? { token: p.token } : {}),
           isAdmin: Boolean(p.is_admin),
           services: parseJsonArray(p.services_json),
           likeCount,
@@ -86,9 +91,9 @@ export class SwipeStore {
 
     const rows = await db.queryAll<{
       id: string;
+      email: string | null;
       name: string;
       avatar_color: string;
-      token: string;
       is_admin: number;
       services_json: string;
       created_at: string;
@@ -98,9 +103,9 @@ export class SwipeStore {
     }>(`
       SELECT
         p.id,
+        p.email,
         p.name,
         p.avatar_color,
-        p.token,
         p.is_admin,
         p.services_json,
         p.created_at,
@@ -115,9 +120,9 @@ export class SwipeStore {
 
     return rows.map((r) => ({
       id: r.id,
+      email: r.email,
       name: r.name,
       avatarColor: r.avatar_color,
-      ...(includeTokens ? { token: r.token } : {}),
       isAdmin: Boolean(r.is_admin),
       services: parseJsonArray(r.services_json),
       likeCount: Number(r.like_count ?? 0),
@@ -127,58 +132,79 @@ export class SwipeStore {
     }));
   }
 
-  async getProfileByToken(token: string): Promise<SwipeProfile | null> {
-    if (!token) return null;
-    const all = await this.listProfiles(true);
-    return all.find((p) => p.token === token) ?? null;
+  async getProfileByEmail(email: string): Promise<SwipeProfile | null> {
+    const norm = normalizeEmail(email);
+    if (!norm) return null;
+    const all = await this.listProfiles();
+    return all.find((p) => p.email && normalizeEmail(p.email) === norm) ?? null;
   }
 
-  async getProfileById(id: string, includeToken = false): Promise<SwipeProfile | null> {
-    const all = await this.listProfiles(includeToken);
+  async getProfileById(id: string): Promise<SwipeProfile | null> {
+    const all = await this.listProfiles();
     return all.find((p) => p.id === id) ?? null;
   }
 
-  async createProfile(opts: {
-    name: string;
+  async getOrCreateProfileByEmail(opts: {
+    email: string;
+    name?: string;
     avatarColor?: string;
     isAdmin?: boolean;
-    services?: string[];
   }): Promise<SwipeProfile> {
+    const email = normalizeEmail(opts.email);
+    if (!email || !email.includes('@')) {
+      throw new Error('A valid Google email address is required.');
+    }
+
+    const existing = await this.getProfileByEmail(email);
+    if (existing) {
+      if (opts.isAdmin && !existing.isAdmin) {
+        const db = await this.ready();
+        if (!db) {
+          const row = this.mem.state.profiles.get(existing.id);
+          if (row) row.is_admin = 1;
+        } else {
+          await db.execute(`UPDATE profiles SET is_admin = 1 WHERE id = ?`, [existing.id]);
+        }
+        return { ...existing, isAdmin: true };
+      }
+      return existing;
+    }
+
     const db = await this.ready();
-    const existing = await this.listProfiles(false);
+    const all = await this.listProfiles();
     const id = `u_${randomHex(6)}`;
     const token = randomHex(12);
-    const name = opts.name.trim().slice(0, 40);
-    const avatarColor = opts.avatarColor || AVATAR_COLORS[existing.length % AVATAR_COLORS.length];
-    const isAdmin = opts.isAdmin ?? existing.length === 0 ? 1 : 0;
-    const services = opts.services ?? [];
+    const name = (opts.name || '').trim().slice(0, 40) || defaultDisplayNameFromEmail(email);
+    const avatarColor = opts.avatarColor || AVATAR_COLORS[all.length % AVATAR_COLORS.length];
+    const isAdmin = opts.isAdmin || all.length === 0 ? 1 : 0;
     const createdAt = new Date().toISOString();
 
     if (!db) {
       this.mem.state.profiles.set(id, {
         id,
+        email,
         name,
         avatar_color: avatarColor,
         token,
         is_admin: isAdmin,
-        services_json: JSON.stringify(services),
+        services_json: '[]',
         created_at: createdAt,
       });
     } else {
       await db.execute(
-        `INSERT INTO profiles (id, name, avatar_color, token, is_admin, services_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [id, name, avatarColor, token, isAdmin, JSON.stringify(services), createdAt]
+        `INSERT INTO profiles (id, email, name, avatar_color, token, is_admin, services_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, email, name, avatarColor, token, isAdmin, '[]', createdAt]
       );
     }
 
     return {
       id,
+      email,
       name,
       avatarColor,
-      token,
       isAdmin: Boolean(isAdmin),
-      services,
+      services: [],
       likeCount: 0,
       dislikeCount: 0,
       watchedCount: 0,
@@ -186,18 +212,41 @@ export class SwipeStore {
     };
   }
 
-  async updateProfileServices(profileId: string, services: string[]): Promise<void> {
+  async updateProfile(
+    profileId: string,
+    updates: { name?: string; avatarColor?: string; services?: string[] }
+  ): Promise<SwipeProfile | null> {
     const db = await this.ready();
-    const cleaned = [...new Set(services.map((s) => s.trim()).filter(Boolean))];
+    const current = await this.getProfileById(profileId);
+    if (!current) return null;
+
+    const nextName =
+      typeof updates.name === 'string' && updates.name.trim()
+        ? updates.name.trim().slice(0, 40)
+        : current.name;
+    const nextColor =
+      typeof updates.avatarColor === 'string' && /^#[0-9a-f]{6}$/i.test(updates.avatarColor)
+        ? updates.avatarColor
+        : current.avatarColor;
+    const nextServices = Array.isArray(updates.services)
+      ? [...new Set(updates.services.map((s) => s.trim()).filter(Boolean))]
+      : current.services;
+
     if (!db) {
       const p = this.mem.state.profiles.get(profileId);
-      if (p) p.services_json = JSON.stringify(cleaned);
-      return;
+      if (p) {
+        p.name = nextName;
+        p.avatar_color = nextColor;
+        p.services_json = JSON.stringify(nextServices);
+      }
+    } else {
+      await db.execute(
+        `UPDATE profiles SET name = ?, avatar_color = ?, services_json = ? WHERE id = ?`,
+        [nextName, nextColor, JSON.stringify(nextServices), profileId]
+      );
     }
-    await db.execute(`UPDATE profiles SET services_json = ? WHERE id = ?`, [
-      JSON.stringify(cleaned),
-      profileId,
-    ]);
+
+    return this.getProfileById(profileId);
   }
 
   async deleteProfile(profileId: string): Promise<void> {
@@ -254,7 +303,7 @@ export class SwipeStore {
   }
 
   async pairPartners(userA: string, userB: string, label: string | null = null): Promise<PartnerLink> {
-    if (userA === userB) throw new Error('Cannot pair a profile with itself.');
+    if (userA === userB) throw new Error('Cannot pair an account with itself.');
     const [a, b] = pairOrder(userA, userB);
     const createdAt = new Date().toISOString();
     const db = await this.ready();

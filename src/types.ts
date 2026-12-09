@@ -174,9 +174,9 @@ export interface SwipeMovie {
 
 export interface SwipeProfile {
   id: string;
+  email: string | null;
   name: string;
   avatarColor: string;
-  token?: string;
   isAdmin: boolean;
   services: string[];
   likeCount: number;
@@ -225,8 +225,11 @@ export interface SoloMovie {
 }
 
 export interface SwipeBootstrapResponse {
+  authenticated: boolean;
+  authMode: 'google' | 'dev';
+  loginUrl: string;
+  logoutUrl: string;
   storageKind: 'd1' | 'sqlite' | 'memory';
-  adminProtected: boolean;
   isAdmin: boolean;
   currentProfile: SwipeProfile | null;
   profiles: SwipeProfile[];

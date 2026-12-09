@@ -2553,3 +2553,75 @@ a.rt-card:hover {
     padding-right: 0;
   }
 }
+
+/* Google Federated Sign-In */
+.google-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  width: 100%;
+  padding: 12px 18px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.94rem;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(23, 22, 20, 0.06);
+  transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+}
+
+.google-signin-btn:hover {
+  border-color: var(--ink);
+  background: var(--bg);
+}
+
+.onboarding-features {
+  margin: 22px 0 0;
+  padding: 18px 0 0 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.83rem;
+  color: var(--ink-secondary);
+}
+
+.active-profile-pill.clickable {
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.active-profile-pill.clickable:hover {
+  border-color: var(--ink);
+}
+
+.email-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1.4;
+  min-width: 230px;
+}
+
+.setup-input.with-icon {
+  width: 100%;
+  padding-left: 33px;
+}
+
+.name-optional-input {
+  flex: 0.8;
+  min-width: 150px;
+}
+
+.admin-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  font-weight: 500;
+}

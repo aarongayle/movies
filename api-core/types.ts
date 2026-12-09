@@ -165,9 +165,9 @@ export interface SwipeMovie {
 
 export interface SwipeProfile {
   id: string;
+  email: string | null;
   name: string;
   avatarColor: string;
-  token?: string;
   isAdmin: boolean;
   services: string[];
   likeCount: number;

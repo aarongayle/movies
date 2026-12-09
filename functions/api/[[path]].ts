@@ -5,7 +5,9 @@ import type { CfGeoHint } from '../../api-core/location.js';
 interface PagesEnv {
   DB?: D1DatabaseLike;
   TMDB_API_KEY?: string;
-  SWIPE_ADMIN_KEY?: string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
+  ADMIN_EMAILS?: string;
 }
 
 interface PagesContext {
@@ -42,7 +44,10 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     db,
     env: {
       tmdbApiKey: env?.TMDB_API_KEY,
-      adminKey: env?.SWIPE_ADMIN_KEY,
+      cfAccessTeamDomain: env?.CF_ACCESS_TEAM_DOMAIN || 'white-waterfall-d54a.cloudflareaccess.com',
+      cfAccessAud:
+        env?.CF_ACCESS_AUD || '476904266b049247a5be126aa2dfdd5bc3753e02c88fc54a8cad98bb214d94f1',
+      adminEmails: env?.ADMIN_EMAILS || 'wyliga@gmail.com',
     },
   });
 

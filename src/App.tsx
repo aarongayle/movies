@@ -40,7 +40,7 @@ function getInitialTab(): AppTab {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab');
     if (tab === 'streaming') return 'streaming';
-    if (tab === 'swipe' || params.has('u')) return 'swipe';
+    if (tab === 'swipe') return 'swipe';
   } catch {
     // Ignore URL errors
   }

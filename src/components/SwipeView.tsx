@@ -5,6 +5,7 @@ import {
   Heart,
   Info,
   Loader2,
+  LogOut,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -14,7 +15,6 @@ import {
 } from 'lucide-react';
 import {
   AVAILABLE_STREAMING_SERVICES,
-  createSwipeProfile,
   fetchMovieTrailer,
   fetchSwipeBootstrap,
   fetchSwipeDeck,
@@ -38,46 +38,38 @@ import { MovieDetailModal } from './MovieDetailModal';
 import { PartnersSetup } from './PartnersSetup';
 import { SwipeCard } from './SwipeCard';
 
-const TOKEN_STORAGE_KEY = 'movies:swipeToken';
-const ADMIN_KEY_STORAGE_KEY = 'movies:swipeAdminKey';
-
 interface SwipeViewProps {
   zip: string;
 }
 
-function getInitialToken(): string {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const urlToken = params.get('u')?.trim();
-    if (urlToken) {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, urlToken);
-      return urlToken;
-    }
-    return window.localStorage.getItem(TOKEN_STORAGE_KEY)?.trim() || '';
-  } catch {
-    return '';
-  }
+function GoogleGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
+  );
 }
 
 export function SwipeView({ zip }: SwipeViewProps) {
-  const [token, setToken] = useState<string>(getInitialToken);
-  const [adminKey] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem(ADMIN_KEY_STORAGE_KEY) || '';
-    } catch {
-      return '';
-    }
-  });
-
   const [subTab, setSubTab] = useState<SwipeSubTab>('deck');
   const [bootstrap, setBootstrap] = useState<SwipeBootstrapResponse | null>(null);
   const [bootLoading, setBootLoading] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
-
-  // Onboarding state when no profile exists yet
-  const [firstName, setFirstName] = useState('');
-  const [partnerName, setPartnerName] = useState('');
-  const [creatingInitial, setCreatingInitial] = useState(false);
 
   // Deck state
   const [sourceFilter, setSourceFilter] = useState<DeckSourceFilter>('all');
@@ -109,56 +101,31 @@ export function SwipeView({ zip }: SwipeViewProps) {
   const [detailMovie, setDetailMovie] = useState<SwipeMovie | null>(null);
   const [detailAutoPlay, setDetailAutoPlay] = useState(false);
 
-  const selectToken = useCallback((nextToken: string) => {
-    setToken(nextToken);
-    try {
-      if (nextToken) {
-        window.localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
-      } else {
-        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-      }
-      const url = new URL(window.location.href);
-      if (nextToken) url.searchParams.set('u', nextToken);
-      else url.searchParams.delete('u');
-      window.history.replaceState({}, '', url.toString());
-    } catch {
-      // ignore
-    }
-  }, []);
-
   const loadBootstrap = useCallback(async () => {
     setBootLoading(true);
     setBootError(null);
     try {
-      const res = await fetchSwipeBootstrap(token, adminKey);
-      // If no token selected yet but profiles exist with tokens (admin/local dev), pick the first one
-      if (!res.currentProfile && !token && res.profiles.length > 0 && res.profiles[0].token) {
-        selectToken(res.profiles[0].token);
-        const res2 = await fetchSwipeBootstrap(res.profiles[0].token, adminKey);
-        setBootstrap(res2);
-      } else {
-        setBootstrap(res);
-      }
+      const res = await fetchSwipeBootstrap();
+      setBootstrap(res);
     } catch (err) {
-      setBootError(err instanceof Error ? err.message : 'Failed to load Swipe backend.');
+      setBootError(err instanceof Error ? err.message : 'Failed to load Movie Tinder.');
     } finally {
       setBootLoading(false);
     }
-  }, [token, adminKey, selectToken]);
+  }, []);
 
   useEffect(() => {
     loadBootstrap();
   }, [loadBootstrap]);
 
-  const currentProfile = bootstrap?.currentProfile ?? null;
+  const currentProfile = bootstrap?.authenticated ? bootstrap.currentProfile : null;
 
   const loadDeck = useCallback(async () => {
-    if (!currentProfile || !token) return;
+    if (!currentProfile) return;
     setDeckLoading(true);
     setDeckError(null);
     try {
       const res = await fetchSwipeDeck({
-        token,
         zip,
         source: sourceFilter,
         availability: availFilter,
@@ -171,13 +138,13 @@ export function SwipeView({ zip }: SwipeViewProps) {
     } finally {
       setDeckLoading(false);
     }
-  }, [currentProfile, token, zip, sourceFilter, availFilter, serviceFilter]);
+  }, [currentProfile, zip, sourceFilter, availFilter, serviceFilter]);
 
   const loadMatches = useCallback(async () => {
-    if (!currentProfile || !token) return;
+    if (!currentProfile) return;
     setMatchesLoading(true);
     try {
-      const res = await fetchSwipeMatches(token, zip);
+      const res = await fetchSwipeMatches(zip);
       setMatchesData(res);
       setTaste(res.taste);
     } catch {
@@ -185,7 +152,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
     } finally {
       setMatchesLoading(false);
     }
-  }, [currentProfile, token, zip]);
+  }, [currentProfile, zip]);
 
   useEffect(() => {
     if (currentProfile) {
@@ -194,7 +161,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
     }
   }, [currentProfile?.id, zip, sourceFilter, availFilter, serviceFilter, loadDeck, loadMatches]);
 
-  // Trailer & rich detail fetcher + preloader
   const ensureTrailer = useCallback((movie: SwipeMovie) => {
     if (trailersRef.current[movie.id] || inflightRef.current.has(movie.id)) return;
     inflightRef.current.add(movie.id);
@@ -213,7 +179,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
       });
   }, []);
 
-  // Automatically preload trailer MP4s for the top 2 cards in the deck so hold-to-preview is instant!
+  // Preload top 2 cards for instant press-and-hold preview
   useEffect(() => {
     if (subTab !== 'deck') return;
     deck.slice(0, 2).forEach((m) => ensureTrailer(m));
@@ -222,7 +188,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
   const handleSwipeComplete = useCallback(
     async (direction: 'left' | 'right') => {
       const top = deck[0];
-      if (!top || !token) return;
+      if (!top) return;
 
       const decision: 'like' | 'dislike' = direction === 'right' ? 'like' : 'dislike';
       setExternalTrigger(null);
@@ -256,7 +222,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
           : top;
 
         const res = await submitSwipeVote({
-          token,
           movieId: top.id,
           decision,
           movie: snapshotMovie,
@@ -269,43 +234,39 @@ export function SwipeView({ zip }: SwipeViewProps) {
           }, 5500);
         }
 
-        // Refresh matches + taste profile periodically, or reload deck when getting low
         loadMatches();
         if (deck.length <= 5) {
           loadDeck();
         }
       } catch {
-        // Put card back if network fails
         setDeck((prev) => [top, ...prev]);
       }
     },
-    [deck, token, loadMatches, loadDeck]
+    [deck, loadMatches, loadDeck]
   );
 
   const handleUndo = useCallback(async () => {
     const last = history[0];
-    if (!last || !token) return;
+    if (!last) return;
     setHistory((prev) => prev.slice(1));
     setDeck((prev) => [last.movie, ...prev]);
     try {
-      await undoSwipeVote(token, last.movie.id);
+      await undoSwipeVote(last.movie.id);
       loadMatches();
     } catch {
       // ignore
     }
-  }, [history, token, loadMatches]);
+  }, [history, loadMatches]);
 
   const handleMarkWatched = useCallback(
     async (movie: SwipeMovie) => {
-      if (!token) return;
       setDeck((prev) => prev.filter((m) => m.id !== movie.id));
-      await submitSwipeVote({ token, movieId: movie.id, decision: 'watched', movie });
+      await submitSwipeVote({ movieId: movie.id, decision: 'watched', movie });
       loadMatches();
     },
-    [token, loadMatches]
+    [loadMatches]
   );
 
-  // Keyboard shortcuts on desktop when on Swipe deck
   useEffect(() => {
     if (subTab !== 'deck' || detailMovie || !deck[0]) return;
     const onKey = (e: KeyboardEvent) => {
@@ -330,34 +291,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [subTab, detailMovie, deck, handleUndo, ensureTrailer]);
-
-  const handleQuickSetup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const myName = firstName.trim();
-    if (!myName) return;
-    setCreatingInitial(true);
-    setBootError(null);
-    try {
-      const me = await createSwipeProfile({ name: myName }, adminKey);
-      const myToken = me.profile.token || '';
-      if (partnerName.trim()) {
-        await createSwipeProfile(
-          {
-            name: partnerName.trim(),
-            pairWithIds: [me.profile.id],
-            token: myToken,
-          },
-          adminKey
-        );
-      }
-      if (myToken) selectToken(myToken);
-      await loadBootstrap();
-    } catch (err) {
-      setBootError(err instanceof Error ? err.message : 'Failed to create profile.');
-    } finally {
-      setCreatingInitial(false);
-    }
-  };
 
   const openModal = (movie: SwipeMovie, autoPlay = false) => {
     ensureTrailer(movie);
@@ -385,48 +318,31 @@ export function SwipeView({ zip }: SwipeViewProps) {
     );
   }
 
-  // First-run onboarding when no profile exists yet
-  if (!currentProfile) {
+  // Require Google federated login before swiping or accessing saved matches
+  if (!bootstrap?.authenticated || !currentProfile) {
+    const loginHref = bootstrap?.loginUrl || '/auth/login?next=%2F%3Ftab%3Dswipe';
     return (
       <section className="onboarding-card">
         <div className="onboarding-badge">
           <Sparkles size={13} />
           <span>Movie Tinder</span>
         </div>
-        <h2 className="onboarding-title">Swipe movies. Match with your watch partners.</h2>
+        <h2 className="onboarding-title">Sign in with Google to start swiping.</h2>
         <p className="onboarding-sub">
-          Swipe right on movies you want to watch, press &amp; hold any poster for a portrait preview, and pair with as
-          many watch partners as you want. We’ll learn your taste across new releases and all-time greats.
+          Your swipes, learned taste profile, watch-partner matches, and solo watchlist are saved privately to your
+          Google account across all your devices.
         </p>
 
-        <form className="onboarding-form" onSubmit={handleQuickSetup}>
-          <label className="field-group">
-            <span>Your name</span>
-            <input
-              type="text"
-              className="setup-input"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder="e.g. Aaron"
-              required
-              autoFocus
-            />
-          </label>
-          <label className="field-group">
-            <span>First watch partner (optional — you can add more anytime)</span>
-            <input
-              type="text"
-              className="setup-input"
-              value={partnerName}
-              onChange={(e) => setPartnerName(e.target.value)}
-              placeholder="e.g. Sarah"
-            />
-          </label>
-          {bootError && <p className="zip-error">{bootError}</p>}
-          <button type="submit" className="btn-solid onboarding-submit" disabled={creatingInitial || !firstName.trim()}>
-            {creatingInitial ? 'Setting up…' : 'Start swiping'}
-          </button>
-        </form>
+        <a href={loginHref} className="google-signin-btn">
+          <GoogleGlyph />
+          <span>Continue with Google</span>
+        </a>
+
+        <ul className="onboarding-features">
+          <li>Swipe left or right on new theater releases, streaming titles, and all-time greats</li>
+          <li>Press &amp; hold any movie poster to play a portrait trailer preview</li>
+          <li>Pair with any number of watch partners by Google email to see matches &amp; solo picks</li>
+        </ul>
       </section>
     );
   }
@@ -438,7 +354,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
 
   return (
     <div className="swipe-root">
-      {/* Sub-navigation bar + Active Profile indicator */}
+      {/* Sub-navigation bar + Signed-in Google Account */}
       <div className="swipe-subbar">
         <div className="segmented" role="tablist" aria-label="Swipe sections">
           <button
@@ -488,36 +404,31 @@ export function SwipeView({ zip }: SwipeViewProps) {
           >
             <Users size={13} />
             <span>Partners</span>
-            {bootstrap && bootstrap.partners.length > 0 && (
+            {bootstrap.partners.length > 0 && (
               <span className="subtab-count muted">{bootstrap.partners.length}</span>
             )}
           </button>
         </div>
 
         <div className="swipe-profile-bar">
-          {bootstrap && bootstrap.profiles.filter((p) => p.token).length > 1 ? (
-            <label className="profile-switcher" title="Switch active profile">
-              <span className="mini-dot" style={{ background: currentProfile.avatarColor }} />
-              <select
-                className="profile-select"
-                value={currentProfile.token || ''}
-                onChange={(e) => selectToken(e.target.value)}
-                aria-label="Active profile"
-              >
-                {bootstrap.profiles
-                  .filter((p) => p.token)
-                  .map((p) => (
-                    <option key={p.id} value={p.token}>
-                      Swiping as {p.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ) : (
-            <span className="active-profile-pill">
-              <span className="mini-dot" style={{ background: currentProfile.avatarColor }} />
-              <span>{currentProfile.name}</span>
-            </span>
+          <button
+            type="button"
+            className="active-profile-pill clickable"
+            onClick={() => setSubTab('partners')}
+            title={`Signed in as ${currentProfile.email ?? currentProfile.name}`}
+          >
+            <span className="mini-dot" style={{ background: currentProfile.avatarColor }} />
+            <span>{currentProfile.name}</span>
+          </button>
+          {bootstrap.authMode === 'google' && (
+            <a
+              href={bootstrap.logoutUrl || '/auth/logout'}
+              className="btn-plain"
+              title={`Sign out (${currentProfile.email ?? ''})`}
+            >
+              <LogOut size={13} />
+              <span>Sign out</span>
+            </a>
           )}
         </div>
       </div>
@@ -558,7 +469,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
       {/* SUBTAB 1: SWIPE DECK */}
       {subTab === 'deck' && (
         <div className="deck-stage">
-          {/* Compact Deck Controls & Taste Insight Trigger */}
           <div className="deck-toolbar">
             <div className="segmented" role="group" aria-label="Movie pool">
               {(
@@ -600,7 +510,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
             </div>
           </div>
 
-          {/* Expandable Availability & Service Filter */}
           {showFilters && (
             <div className="deck-filter-drawer">
               <div className="segmented" role="group" aria-label="Availability">
@@ -654,7 +563,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
             </div>
           )}
 
-          {/* Expandable Learned Taste Panel */}
           {showTastePanel && taste && (
             <div className="taste-drawer">
               {taste.ready ? (
@@ -688,7 +596,11 @@ export function SwipeView({ zip }: SwipeViewProps) {
                   <div>
                     <div className="taste-label">Taste Profile</div>
                     <div className="taste-meta">
-                      {taste.preferredEra && <span>Era: <strong>{taste.preferredEra}</strong></span>}
+                      {taste.preferredEra && (
+                        <span>
+                          Era: <strong>{taste.preferredEra}</strong>
+                        </span>
+                      )}
                       <span>
                         Style:{' '}
                         <strong>
@@ -724,7 +636,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
             </div>
           )}
 
-          {/* The Portrait Swipe Card Stack */}
           {deckLoading && deck.length === 0 ? (
             <div className="deck-skeleton">
               <Loader2 size={24} className="spin" />
@@ -758,7 +669,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
                 />
               </div>
 
-              {/* Action Controls */}
               <div className="swipe-actions" aria-label="Swipe controls">
                 <button
                   type="button"
@@ -837,8 +747,8 @@ export function SwipeView({ zip }: SwipeViewProps) {
       )}
 
       {/* SUBTAB 2: SHARED MATCHES */}
-      {subTab === 'matches' && (
-        matchesLoading && !matchesData ? (
+      {subTab === 'matches' &&
+        (matchesLoading && !matchesData ? (
           <div className="swipe-loading-box">
             <Loader2 size={18} className="spin" />
             <span>Loading matches…</span>
@@ -853,12 +763,11 @@ export function SwipeView({ zip }: SwipeViewProps) {
             onGoToPartners={() => setSubTab('partners')}
             onGoToDeck={() => setSubTab('deck')}
           />
-        )
-      )}
+        ))}
 
       {/* SUBTAB 3: SOLO WATCHLIST */}
-      {subTab === 'solo' && (
-        matchesLoading && !matchesData ? (
+      {subTab === 'solo' &&
+        (matchesLoading && !matchesData ? (
           <div className="swipe-loading-box">
             <Loader2 size={18} className="spin" />
             <span>Loading solo picks…</span>
@@ -873,16 +782,12 @@ export function SwipeView({ zip }: SwipeViewProps) {
             onGoToPartners={() => setSubTab('partners')}
             onGoToDeck={() => setSubTab('deck')}
           />
-        )
-      )}
+        ))}
 
-      {/* SUBTAB 4: PARTNERS & BACKEND SETUP */}
-      {subTab === 'partners' && bootstrap && (
+      {/* SUBTAB 4: PARTNERS & ACCOUNT */}
+      {subTab === 'partners' && (
         <PartnersSetup
           bootstrap={bootstrap}
-          activeToken={token}
-          adminKey={adminKey}
-          onSelectToken={selectToken}
           onRefresh={async () => {
             await loadBootstrap();
             await loadMatches();
@@ -890,7 +795,6 @@ export function SwipeView({ zip }: SwipeViewProps) {
         />
       )}
 
-      {/* Movie Detail + Portrait Preview Modal */}
       <MovieDetailModal
         movie={detailMovie}
         trailer={detailMovie ? trailers[detailMovie.id] ?? null : null}

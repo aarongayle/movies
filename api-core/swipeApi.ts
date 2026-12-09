@@ -1,14 +1,18 @@
+import { verifyCloudflareAccessRequest } from './cfAccessAuth.js';
 import type { DbAdapter } from './db.js';
 import { DEFAULT_ZIP } from './location.js';
 import { buildTasteSummary, rankDeckForUser, trainTasteModel } from './recommender.js';
 import { resolveTrailerAndDetail } from './rtTrailer.js';
 import { buildUnifiedCatalog } from './swipeCatalog.js';
-import { SwipeStore } from './swipeStore.js';
+import { normalizeEmail, SwipeStore } from './swipeStore.js';
 import type { MatchedMovie, SoloMovie, SwipeDecision, SwipeMovie, SwipeProfile } from './types.js';
 
 export interface SwipeApiEnv {
   tmdbApiKey?: string;
-  adminKey?: string;
+  cfAccessTeamDomain?: string;
+  cfAccessAud?: string;
+  adminEmails?: string; // comma-separated emails, e.g. "wyliga@gmail.com"
+  devUserEmail?: string; // local dev only when CF Access is unset
 }
 
 function json(body: unknown, status = 200, cacheControl = 'no-store'): Response {
@@ -29,21 +33,16 @@ async function readJsonBody<T = Record<string, unknown>>(req: Request): Promise<
   }
 }
 
-function getToken(request: Request, url: URL, bodyToken?: string): string {
-  return (
-    bodyToken ||
-    url.searchParams.get('token') ||
-    request.headers.get('x-swipe-token') ||
-    ''
-  ).trim();
+function isConfiguredAdmin(email: string, env: SwipeApiEnv): boolean {
+  const list = (env.adminEmails || 'wyliga@gmail.com')
+    .split(',')
+    .map((e) => normalizeEmail(e))
+    .filter(Boolean);
+  return list.includes(normalizeEmail(email));
 }
 
-function isAuthorizedAdmin(request: Request, url: URL, env: SwipeApiEnv, profile: SwipeProfile | null): boolean {
-  if (!env.adminKey) return true;
-  const provided = request.headers.get('x-admin-key') || url.searchParams.get('adminKey') || '';
-  if (provided && provided === env.adminKey) return true;
-  if (profile?.isAdmin) return true;
-  return false;
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
 function matchesAvailabilityFilter(
@@ -75,6 +74,25 @@ function matchesAvailabilityFilter(
   }
 }
 
+async function resolveAuthenticatedProfile(
+  request: Request,
+  store: SwipeStore,
+  env: SwipeApiEnv
+): Promise<SwipeProfile | null> {
+  const verified = await verifyCloudflareAccessRequest(request, {
+    teamDomain: env.cfAccessTeamDomain,
+    aud: env.cfAccessAud,
+    devEmail: env.devUserEmail,
+  });
+  if (!verified) return null;
+
+  return store.getOrCreateProfileByEmail({
+    email: verified.email,
+    name: verified.defaultName,
+    isAdmin: isConfiguredAdmin(verified.email, env),
+  });
+}
+
 export async function handleSwipeRequest(
   request: Request,
   pathname: string,
@@ -84,148 +102,231 @@ export async function handleSwipeRequest(
   const url = new URL(request.url);
   const store = new SwipeStore(db);
 
-  // 1. Bootstrap: current profile, roster, partner pairings
+  // Public read-only trailer & movie detail endpoint
+  if (pathname === '/api/swipe/trailer' && request.method === 'GET') {
+    const movieId = (url.searchParams.get('id') || '').trim();
+    if (!movieId) return json({ error: 'id is required.' }, 400);
+
+    const publicId = url.searchParams.get('publicId') || null;
+    const title = url.searchParams.get('title') || undefined;
+    const yearRaw = url.searchParams.get('year');
+    const year = yearRaw && /^\d{4}$/.test(yearRaw) ? Number(yearRaw) : null;
+    const rtUrl = url.searchParams.get('rtUrl') || null;
+
+    const resolved = await resolveTrailerAndDetail({
+      movieId,
+      title,
+      year,
+      knownPublicId: publicId,
+      rtUrl,
+      tmdbApiKey: env.tmdbApiKey,
+    });
+
+    return json(resolved, 200, 'public, max-age=1800');
+  }
+
+  const current = await resolveAuthenticatedProfile(request, store, env);
+  const authMode: 'google' | 'dev' = env.cfAccessTeamDomain && env.cfAccessAud ? 'google' : 'dev';
+
+  // 1. Bootstrap: auth status, current Google profile, watch partners, admin roster
   if (pathname === '/api/swipe/bootstrap' && request.method === 'GET') {
-    const token = getToken(request, url);
-    const current = token ? await store.getProfileByToken(token) : null;
-    const isAdmin = isAuthorizedAdmin(request, url, env, current);
-    const profiles = await store.listProfiles(isAdmin);
+    if (!current) {
+      return json({
+        authenticated: false,
+        authMode,
+        loginUrl: '/auth/login?next=%2F%3Ftab%3Dswipe',
+        logoutUrl: '/auth/logout',
+        storageKind: store.storageKind,
+        isAdmin: false,
+        currentProfile: null,
+        profiles: [],
+        partnerLinks: [],
+        partners: [],
+      });
+    }
+
+    const allProfiles = await store.listProfiles();
     const partnerLinks = await store.listPartnerLinks();
+    const partnerIds = new Set(await store.getPartnerIdsForProfile(current.id));
+    const partners = allProfiles.filter((p) => partnerIds.has(p.id));
 
-    // Always include current user's own token
-    const safeProfiles = profiles.map((p) =>
-      current && p.id === current.id ? { ...p, token: current.token } : p
-    );
-
-    const partnerIds = current ? new Set(await store.getPartnerIdsForProfile(current.id)) : new Set<string>();
-    const partners = safeProfiles.filter((p) => partnerIds.has(p.id)).map(({ token: _t, ...rest }) => rest);
+    // Only admins see the full roster of all accounts; regular users see themselves + their paired partners
+    const visibleProfiles = current.isAdmin
+      ? allProfiles
+      : allProfiles.filter((p) => p.id === current.id || partnerIds.has(p.id));
+    const visibleLinks = current.isAdmin
+      ? partnerLinks
+      : partnerLinks.filter((l) => l.userAId === current.id || l.userBId === current.id);
 
     return json({
+      authenticated: true,
+      authMode,
+      loginUrl: '/auth/login?next=%2F%3Ftab%3Dswipe',
+      logoutUrl: '/auth/logout',
       storageKind: store.storageKind,
-      adminProtected: Boolean(env.adminKey),
-      isAdmin,
+      isAdmin: current.isAdmin,
       currentProfile: current,
-      profiles: safeProfiles,
-      partnerLinks,
+      profiles: visibleProfiles,
+      partnerLinks: visibleLinks,
       partners,
     });
   }
 
-  // 2. Create profile
-  if (pathname === '/api/swipe/profiles' && request.method === 'POST') {
+  // Every endpoint below requires a verified Google sign-in
+  if (!current) {
+    return json(
+      {
+        error: 'Please sign in with Google to use Movie Tinder.',
+        loginUrl: '/auth/login?next=%2F%3Ftab%3Dswipe',
+      },
+      401
+    );
+  }
+
+  // 2. Update current user's display name, color, or streaming services
+  if (pathname === '/api/swipe/me' && request.method === 'PATCH') {
     const body = await readJsonBody<{
       name?: string;
       avatarColor?: string;
       services?: string[];
-      pairWithIds?: string[];
-      token?: string;
     }>(request);
 
-    const name = (body.name || '').trim();
-    if (!name) return json({ error: 'Please enter a profile name.' }, 400);
+    const updated = await store.updateProfile(current.id, {
+      name: body.name,
+      avatarColor: body.avatarColor,
+      services: body.services,
+    });
+    return json({ profile: updated });
+  }
 
-    const token = getToken(request, url, body.token);
-    const current = token ? await store.getProfileByToken(token) : null;
-    const existing = await store.listProfiles(false);
-    if (existing.length > 0 && !isAuthorizedAdmin(request, url, env, current)) {
-      return json({ error: 'Admin access required to add profiles.' }, 403);
+  // 3. Admin: pre-create / manage profiles by Google email
+  if (pathname === '/api/swipe/profiles' && request.method === 'POST') {
+    const body = await readJsonBody<{
+      email?: string;
+      name?: string;
+      avatarColor?: string;
+      pairWithIds?: string[];
+    }>(request);
+
+    const email = normalizeEmail(body.email || '');
+    if (!isValidEmail(email)) {
+      return json({ error: 'Please enter a valid Google email address.' }, 400);
     }
 
-    const created = await store.createProfile({
-      name,
+    const created = await store.getOrCreateProfileByEmail({
+      email,
+      name: body.name,
       avatarColor: body.avatarColor,
-      services: Array.isArray(body.services) ? body.services : [],
+      isAdmin: isConfiguredAdmin(email, env),
     });
 
-    if (Array.isArray(body.pairWithIds)) {
-      for (const otherId of body.pairWithIds) {
-        if (otherId && otherId !== created.id) {
-          await store.pairPartners(created.id, otherId).catch(() => {});
-        }
+    // Pair with current user (or requested IDs if admin)
+    const targetPairIds =
+      current.isAdmin && Array.isArray(body.pairWithIds)
+        ? body.pairWithIds
+        : [current.id];
+
+    for (const otherId of targetPairIds) {
+      if (otherId && otherId !== created.id) {
+        await store.pairPartners(created.id, otherId).catch(() => {});
       }
     }
 
     return json({ profile: created }, 201);
   }
 
-  // 3. Update / Delete profile
   const profileMatch = pathname.match(/^\/api\/swipe\/profiles\/([^/]+)$/);
   if (profileMatch) {
     const targetId = decodeURIComponent(profileMatch[1]);
     if (request.method === 'PATCH') {
-      const body = await readJsonBody<{ services?: string[]; token?: string }>(request);
-      const token = getToken(request, url, body.token);
-      const current = token ? await store.getProfileByToken(token) : null;
-      const isAdmin = isAuthorizedAdmin(request, url, env, current);
-      if (!isAdmin && current?.id !== targetId) {
+      if (!current.isAdmin && current.id !== targetId) {
         return json({ error: 'Unauthorized to edit this profile.' }, 403);
       }
-      if (Array.isArray(body.services)) {
-        await store.updateProfileServices(targetId, body.services);
-      }
-      const updated = await store.getProfileById(targetId, isAdmin || current?.id === targetId);
+      const body = await readJsonBody<{ name?: string; avatarColor?: string; services?: string[] }>(request);
+      const updated = await store.updateProfile(targetId, body);
       return json({ profile: updated });
     }
 
     if (request.method === 'DELETE') {
-      const token = getToken(request, url);
-      const current = token ? await store.getProfileByToken(token) : null;
-      if (!isAuthorizedAdmin(request, url, env, current)) {
+      if (!current.isAdmin) {
         return json({ error: 'Admin access required.' }, 403);
+      }
+      if (targetId === current.id) {
+        return json({ error: 'Cannot delete your own active account.' }, 400);
       }
       await store.deleteProfile(targetId);
       return json({ ok: true });
     }
   }
 
-  // 4. Pair / Unpair watch partners
+  // 4. Pair / Unpair watch partners (by Google email or profile IDs)
   if (pathname === '/api/swipe/partners' && (request.method === 'POST' || request.method === 'DELETE')) {
     const body = await readJsonBody<{
+      partnerEmail?: string;
+      partnerName?: string;
       userAId?: string;
       userBId?: string;
+      partnerId?: string;
       label?: string | null;
-      token?: string;
     }>(request);
 
-    const token = getToken(request, url, body.token);
-    const current = token ? await store.getProfileByToken(token) : null;
-    if (!isAuthorizedAdmin(request, url, env, current)) {
-      return json({ error: 'Admin access required to manage partner pairings.' }, 403);
-    }
-
-    const userAId = (body.userAId || '').trim();
-    const userBId = (body.userBId || '').trim();
-    if (!userAId || !userBId) {
-      return json({ error: 'Both userAId and userBId are required.' }, 400);
-    }
-
     if (request.method === 'POST') {
+      // Pair current user with a partner by Google email (pre-creating partner if they haven't logged in yet!)
+      if (body.partnerEmail) {
+        const email = normalizeEmail(body.partnerEmail);
+        if (!isValidEmail(email)) {
+          return json({ error: 'Please enter a valid Google email address.' }, 400);
+        }
+        if (current.email && email === normalizeEmail(current.email)) {
+          return json({ error: 'That is your own Google account.' }, 400);
+        }
+        const partner = await store.getOrCreateProfileByEmail({
+          email,
+          name: body.partnerName,
+          isAdmin: isConfiguredAdmin(email, env),
+        });
+        const link = await store.pairPartners(current.id, partner.id, body.label ?? null);
+        return json({ link, partner }, 201);
+      }
+
+      // Pair two existing profiles (admin for any pair, or current user with someone)
+      const userAId = (body.userAId || current.id).trim();
+      const userBId = (body.userBId || body.partnerId || '').trim();
+      if (!userAId || !userBId) {
+        return json({ error: 'Provide partnerEmail or userAId and userBId.' }, 400);
+      }
+      if (!current.isAdmin && userAId !== current.id && userBId !== current.id) {
+        return json({ error: 'Only admins can manage pairings between other users.' }, 403);
+      }
       const link = await store.pairPartners(userAId, userBId, body.label ?? null);
       return json({ link }, 201);
-    } else {
-      await store.unpairPartners(userAId, userBId);
-      return json({ ok: true });
     }
+
+    // DELETE: unpair
+    const userAId = (body.userAId || current.id).trim();
+    const userBId = (body.userBId || body.partnerId || '').trim();
+    if (!userAId || !userBId) {
+      return json({ error: 'userAId and userBId are required.' }, 400);
+    }
+    if (!current.isAdmin && userAId !== current.id && userBId !== current.id) {
+      return json({ error: 'Only admins can unpair other users.' }, 403);
+    }
+    await store.unpairPartners(userAId, userBId);
+    return json({ ok: true });
   }
 
   // 5. Personalized Swipe Deck
   if (pathname === '/api/swipe/deck' && request.method === 'GET') {
-    const token = getToken(request, url);
-    const profile = token ? await store.getProfileByToken(token) : null;
-    if (!profile) {
-      return json({ error: 'Select or create a profile first.' }, 401);
-    }
-
     const zip = (url.searchParams.get('zip') || DEFAULT_ZIP).trim();
-    const sourceFilter = (url.searchParams.get('source') || 'all').trim(); // all | new | theaters | streaming | classics
-    const availability = (url.searchParams.get('availability') || 'all').trim(); // all | theaters | free_streaming | paid_streaming | my_services
+    const sourceFilter = (url.searchParams.get('source') || 'all').trim();
+    const availability = (url.searchParams.get('availability') || 'all').trim();
     const service = (url.searchParams.get('service') || 'all').trim();
     const limit = Math.max(10, Math.min(80, Number(url.searchParams.get('limit') || 36)));
 
     const [catalog, userSwipes, partnerIds, snapshots] = await Promise.all([
       buildUnifiedCatalog({ zip, tmdbApiKey: env.tmdbApiKey, includeTheaters: true }),
-      store.getSwipesForProfile(profile.id),
-      store.getPartnerIdsForProfile(profile.id),
+      store.getSwipesForProfile(current.id),
+      store.getPartnerIdsForProfile(current.id),
       store.getMovieSnapshots(),
     ]);
 
@@ -259,7 +360,7 @@ export async function handleSwipeRequest(
     }
 
     candidates = candidates.filter((m) =>
-      matchesAvailabilityFilter(m, availability, profile.services, service)
+      matchesAvailabilityFilter(m, availability, current.services, service)
     );
 
     const { deck, taste } = rankDeckForUser({
@@ -267,7 +368,7 @@ export async function handleSwipeRequest(
       userSwipes,
       allMoviesLookup,
       partnerLikedIds,
-      profileId: profile.id,
+      profileId: current.id,
       limit,
     });
 
@@ -286,15 +387,10 @@ export async function handleSwipeRequest(
   if (pathname === '/api/swipe/vote') {
     if (request.method === 'POST') {
       const body = await readJsonBody<{
-        token?: string;
         movieId?: string;
         decision?: SwipeDecision;
         movie?: SwipeMovie;
       }>(request);
-
-      const token = getToken(request, url, body.token);
-      const profile = token ? await store.getProfileByToken(token) : null;
-      if (!profile) return json({ error: 'Invalid profile token.' }, 401);
 
       const movieId = (body.movieId || '').trim();
       const decision = body.decision;
@@ -302,16 +398,15 @@ export async function handleSwipeRequest(
         return json({ error: 'movieId and decision (like | dislike | watched) are required.' }, 400);
       }
 
-      await store.recordSwipe(profile.id, movieId, decision, body.movie);
+      await store.recordSwipe(current.id, movieId, decision, body.movie);
 
-      // Check instant partner matches if decision is 'like'
       const instantMatches: Array<{ id: string; name: string; avatarColor: string }> = [];
       if (decision === 'like') {
-        const partnerIds = await store.getPartnerIdsForProfile(profile.id);
+        const partnerIds = await store.getPartnerIdsForProfile(current.id);
         if (partnerIds.length > 0) {
           const [partnerSwipesMap, allProfiles] = await Promise.all([
             store.getSwipesForProfiles(partnerIds),
-            store.listProfiles(false),
+            store.listProfiles(),
           ]);
           const profileById = new Map(allProfiles.map((p) => [p.id, p]));
           for (const pid of partnerIds) {
@@ -328,30 +423,21 @@ export async function handleSwipeRequest(
     }
 
     if (request.method === 'DELETE') {
-      const token = getToken(request, url);
-      const profile = token ? await store.getProfileByToken(token) : null;
-      if (!profile) return json({ error: 'Invalid profile token.' }, 401);
-
       const movieId = (url.searchParams.get('movieId') || '').trim();
       if (!movieId) return json({ error: 'movieId is required.' }, 400);
-
-      await store.deleteSwipe(profile.id, movieId);
+      await store.deleteSwipe(current.id, movieId);
       return json({ ok: true });
     }
   }
 
   // 7. Matches, Solo Watchlist, My Likes & Taste Summary
   if (pathname === '/api/swipe/matches' && request.method === 'GET') {
-    const token = getToken(request, url);
-    const profile = token ? await store.getProfileByToken(token) : null;
-    if (!profile) return json({ error: 'Invalid profile token.' }, 401);
-
     const zip = (url.searchParams.get('zip') || DEFAULT_ZIP).trim();
     const [catalog, userSwipes, partnerIds, allProfiles, snapshots] = await Promise.all([
       buildUnifiedCatalog({ zip, tmdbApiKey: env.tmdbApiKey, includeTheaters: true }),
-      store.getSwipesForProfile(profile.id),
-      store.getPartnerIdsForProfile(profile.id),
-      store.listProfiles(false),
+      store.getSwipesForProfile(current.id),
+      store.getPartnerIdsForProfile(current.id),
+      store.listProfiles(),
       store.getMovieSnapshots(),
     ]);
 
@@ -362,7 +448,6 @@ export async function handleSwipeRequest(
       .filter((p): p is SwipeProfile => Boolean(p))
       .map((p) => ({ id: p.id, name: p.name, avatarColor: p.avatarColor }));
 
-    // Merge live catalog over cached snapshots so availability is always fresh
     const movieMap = new Map<string, SwipeMovie>();
     for (const [id, snap] of snapshots.entries()) movieMap.set(id, snap);
     for (const m of catalog) {
@@ -391,7 +476,6 @@ export async function handleSwipeRequest(
       }
     }
 
-    // Build quick partner decision lookup: partnerId -> Map<movieId, decision>
     const partnerDecision = new Map<string, Map<string, SwipeDecision>>();
     for (const pid of partnerIds) {
       const m = new Map<string, SwipeDecision>();
@@ -437,7 +521,6 @@ export async function handleSwipeRequest(
       }
     }
 
-    // Sort matches: most partners agreed -> in theaters / subscription -> newest like
     matches.sort(
       (a, b) =>
         b.matchedWith.length - a.matchedWith.length ||
@@ -445,7 +528,6 @@ export async function handleSwipeRequest(
         b.likedAt.localeCompare(a.likedAt)
     );
 
-    // Sort solo: explicitly disliked by partners first, then in theaters / streaming
     solo.sort(
       (a, b) =>
         b.dislikedBy.length - a.dislikedBy.length ||
@@ -464,29 +546,6 @@ export async function handleSwipeRequest(
       watched,
       taste,
     });
-  }
-
-  // 8. Trailer & Rich Details Resolver (for Press-and-Hold Portrait Preview & Info Sheet)
-  if (pathname === '/api/swipe/trailer' && request.method === 'GET') {
-    const movieId = (url.searchParams.get('id') || '').trim();
-    if (!movieId) return json({ error: 'id is required.' }, 400);
-
-    const publicId = url.searchParams.get('publicId') || null;
-    const title = url.searchParams.get('title') || undefined;
-    const yearRaw = url.searchParams.get('year');
-    const year = yearRaw && /^\d{4}$/.test(yearRaw) ? Number(yearRaw) : null;
-    const rtUrl = url.searchParams.get('rtUrl') || null;
-
-    const resolved = await resolveTrailerAndDetail({
-      movieId,
-      title,
-      year,
-      knownPublicId: publicId,
-      rtUrl,
-      tmdbApiKey: env.tmdbApiKey,
-    });
-
-    return json(resolved, 200, 'public, max-age=1800');
   }
 
   return json({ error: 'Not found' }, 404);
