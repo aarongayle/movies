@@ -3,7 +3,7 @@ import { ArrowUp, EyeOff, Loader2, Play, Sparkles, Star, Volume2, VolumeX } from
 import type { SwipeMovie, TrailerResolution } from '../types';
 import { AvailabilityBadges } from './AvailabilityBadges';
 
-export type SwipeDirection = 'left' | 'right' | 'up' | 'down';
+export type SwipeDirection = 'left' | 'right' | 'up' | 'down' | 'skip';
 
 export interface ExternalSwipeTrigger {
   dir: SwipeDirection;
@@ -354,6 +354,9 @@ export function SwipeCard({
       opacity = 0;
     } else if (flyOut === 'down') {
       transform = 'translate3d(0, 140%, 0) scale(0.9)';
+      opacity = 0;
+    } else if (flyOut === 'skip') {
+      transform = 'scale(0.86) translateY(16px)';
       opacity = 0;
     } else if (previewing) {
       transform = 'scale(1.015)';

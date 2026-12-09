@@ -92,10 +92,14 @@ export function trainTasteModel(
     likeCount: 0,
     dislikeCount: 0,
     watchedCount: 0,
-    totalSwipes: swipes.length,
+    totalSwipes: 0,
   };
 
   for (const s of swipes) {
+    // 'skip' = neutral no-judgment skip: exclude from deck without influencing taste at all
+    if (s.decision === 'skip') continue;
+
+    model.totalSwipes++;
     if (s.decision === 'like') model.likeCount++;
     else if (s.decision === 'dislike') model.dislikeCount++;
     else if (s.decision === 'loved' || s.decision === 'watched') model.watchedCount++;

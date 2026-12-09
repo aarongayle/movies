@@ -3489,8 +3489,39 @@ a.rt-card:hover {
   color: rgba(33, 208, 124, 0.9);
 }
 
+.tinder-skip-row {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+}
+
+.tinder-skip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.tinder-skip-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+
+.tinder-skip-btn:active {
+  transform: scale(0.96);
+}
+
 .tinder-gesture-tip {
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   display: flex;
   align-items: center;
   justify-content: center;

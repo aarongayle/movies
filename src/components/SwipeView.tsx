@@ -6,6 +6,7 @@ import {
   Loader2,
   LogOut,
   RotateCcw,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -71,6 +72,7 @@ function directionToDecision(dir: SwipeDirection): SwipeDecision {
   if (dir === 'right') return 'like';
   if (dir === 'up') return 'loved';
   if (dir === 'down') return 'watched';
+  if (dir === 'skip') return 'skip';
   return 'dislike';
 }
 
@@ -308,6 +310,9 @@ export function SwipeView({ zip }: SwipeViewProps) {
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         fireTrigger('down');
+      } else if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        fireTrigger('skip');
       } else if ((e.key === 'z' || e.key === 'Z') && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         handleUndo();
@@ -751,6 +756,18 @@ export function SwipeView({ zip }: SwipeViewProps) {
                     </button>
                     <span className="dock-label">Seen · Meh</span>
                   </div>
+                </div>
+
+                <div className="tinder-skip-row">
+                  <button
+                    type="button"
+                    className="tinder-skip-btn"
+                    onClick={() => fireTrigger('skip')}
+                    title="Skip without affecting your taste or partner lists (S)"
+                  >
+                    <SkipForward size={13} />
+                    <span>Skip (no judgment)</span>
+                  </button>
                 </div>
 
                 <p className="tinder-gesture-tip">

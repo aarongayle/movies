@@ -406,8 +406,8 @@ export async function handleSwipeRequest(
 
       const movieId = (body.movieId || '').trim();
       const decision = body.decision;
-      if (!movieId || !decision || !['like', 'dislike', 'loved', 'watched'].includes(decision)) {
-        return json({ error: 'movieId and decision (like | dislike | loved | watched) are required.' }, 400);
+      if (!movieId || !decision || !['like', 'dislike', 'loved', 'watched', 'skip'].includes(decision)) {
+        return json({ error: 'movieId and decision (like | dislike | loved | watched | skip) are required.' }, 400);
       }
 
       await store.recordSwipe(current.id, movieId, decision, body.movie);

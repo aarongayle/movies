@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS partner_links (
 CREATE TABLE IF NOT EXISTS swipes (
   profile_id TEXT NOT NULL,
   movie_id TEXT NOT NULL,
-  decision TEXT NOT NULL CHECK (decision IN ('like', 'dislike', 'loved', 'watched')),
+  decision TEXT NOT NULL CHECK (decision IN ('like', 'dislike', 'loved', 'watched', 'skip')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (profile_id, movie_id),

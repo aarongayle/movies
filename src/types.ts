@@ -131,7 +131,7 @@ export type StreamingSortBy = 'popular' | 'boxOffice' | 'critics' | 'audience' |
 
 /* ── Movie Tinder Types ── */
 
-export type SwipeDecision = 'like' | 'dislike' | 'loved' | 'watched';
+export type SwipeDecision = 'like' | 'dislike' | 'loved' | 'watched' | 'skip';
 export type CatalogSource = 'theaters' | 'streaming' | 'classic' | 'tmdb';
 export type SwipeSubTab = 'deck' | 'matches' | 'solo' | 'partners';
 export type DeckSourceFilter = 'all' | 'new' | 'theaters' | 'streaming' | 'classics';
