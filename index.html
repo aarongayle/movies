@@ -7,9 +7,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
       rel="stylesheet"
     />
+    <script>
+      window.addEventListener(
+        'error',
+        function (e) {
+          var t = e && e.target;
+          if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+          var src = t.src || t.href || '';
+          if (src.indexOf('/assets/') === -1) return;
+          try {
+            var k = 'movies:assetReload';
+            if (sessionStorage.getItem(k) === src) return;
+            sessionStorage.setItem(k, src);
+          } catch (_) {}
+          location.reload();
+        },
+        true
+      );
+    </script>
   </head>
   <body>
     <div id="root"></div>
