@@ -1,4 +1,5 @@
 import type { SwipeMovie } from './types.js';
+import { CLASSICS_EMBEDDINGS } from './classicsEmbeddings.js';
 import { CLASSICS_ENRICHED, type ClassicEnrichedEntry } from './classicsEnriched.js';
 
 export interface ClassicSeed {
@@ -2140,42 +2141,90 @@ export const CLASSIC_SEEDS: ClassicSeed[] = [
   },
 ];
 
-export function getClassicMovies(): SwipeMovie[] {
-  return CLASSIC_SEEDS.map((seed) => {
-    const enr = ENRICHED_MAP[seed.id];
-    const freeStreaming = enr?.freeStreaming ?? seed.freeStreaming ?? [];
-    const paidStreaming =
-      enr?.paidStreaming && enr.paidStreaming.length > 0
-        ? enr.paidStreaming
-        : seed.paidStreaming ?? (freeStreaming.length === 0 ? ['Digital Rent/Buy'] : []);
+function buildClassicFromEnriched(id: string, enr: ClassicEnrichedEntry, seed?: ClassicSeed): SwipeMovie | null {
+  const title = seed?.title || enr.title || '';
+  if (!title) return null;
 
-    return {
-      id: seed.id,
-      title: seed.title,
-      releaseYear: seed.releaseYear,
-      rating: seed.rating,
-      runtimeMinutes: seed.runtimeMinutes,
-      genres: enr?.genres?.length ? enr.genres : seed.genres,
-      director: enr?.director || seed.director,
-      cast: enr?.cast?.length ? enr.cast : seed.cast,
-      synopsis: enr?.synopsis || seed.synopsis,
-      consensus: enr?.consensus ?? null,
-      posterUrl: enr?.posterUrl ?? null,
-      backdropUrl: enr?.backdropUrl ?? null,
-      rtUrl: `https://www.rottentomatoes.com${seed.id}`,
-      criticsScore: enr?.criticsScore ?? seed.criticsScore,
-      criticsCertified: (enr?.criticsScore ?? seed.criticsScore) >= 75,
-      audienceScore: enr?.audienceScore ?? seed.audienceScore,
-      audienceCertified: (enr?.audienceScore ?? seed.audienceScore) >= 85,
-      popularity: seed.popularity,
-      sources: ['classic'],
-      availability: {
-        inTheaters: false,
-        theaterNames: [],
-        freeStreaming,
-        paidStreaming,
-      },
-      trailerPublicId: enr?.trailerPublicId ?? null,
-    };
-  });
+  const freeStreaming = enr.freeStreaming ?? seed?.freeStreaming ?? [];
+  const paidStreaming =
+    enr.paidStreaming && enr.paidStreaming.length > 0
+      ? enr.paidStreaming
+      : seed?.paidStreaming ?? (freeStreaming.length === 0 ? ['Digital Rent/Buy'] : []);
+
+  const criticsScore = enr.criticsScore ?? seed?.criticsScore ?? null;
+  const audienceScore = enr.audienceScore ?? seed?.audienceScore ?? null;
+  const genres = enr.genres && enr.genres.length > 0 ? enr.genres : seed?.genres ?? [];
+  const cast = enr.cast && enr.cast.length > 0 ? enr.cast : seed?.cast ?? [];
+  const popularity =
+    seed?.popularity ??
+    enr.popularity ??
+    Math.min(
+      95,
+      Math.max(
+        76,
+        Math.round(
+          ((criticsScore ?? 85) * 0.45 + (audienceScore ?? 85) * 0.55) * 0.94 +
+            (enr.boxOfficeUsd && enr.boxOfficeUsd >= 100_000_000 ? 6 : 0)
+        )
+      )
+    );
+
+  return {
+    id,
+    title,
+    releaseYear: seed?.releaseYear ?? enr.releaseYear ?? null,
+    rating: seed?.rating ?? enr.rating ?? null,
+    runtimeMinutes: enr.runtimeMinutes ?? seed?.runtimeMinutes ?? null,
+    genres,
+    director: enr.director || seed?.director || null,
+    cast,
+    distributor: enr.distributor ?? null,
+    language: enr.language ?? null,
+    boxOfficeUsd: enr.boxOfficeUsd ?? null,
+    synopsis: enr.synopsis || seed?.synopsis || null,
+    consensus: enr.consensus ?? null,
+    posterUrl: enr.posterUrl ?? null,
+    backdropUrl: enr.backdropUrl ?? null,
+    rtUrl: `https://www.rottentomatoes.com${id}`,
+    criticsScore,
+    criticsCertified: criticsScore !== null && criticsScore >= 75,
+    audienceScore,
+    audienceCertified: audienceScore !== null && audienceScore >= 85,
+    popularity,
+    sources: ['classic'],
+    availability: {
+      inTheaters: false,
+      theaterNames: [],
+      freeStreaming,
+      paidStreaming,
+    },
+    trailerPublicId: enr.trailerPublicId ?? null,
+    embedding: CLASSICS_EMBEDDINGS[id] ?? null,
+  };
+}
+
+let cachedClassics: SwipeMovie[] | null = null;
+
+export function getClassicMovies(): SwipeMovie[] {
+  if (cachedClassics) return cachedClassics.map((m) => ({ ...m }));
+
+  const out: SwipeMovie[] = [];
+  const seen = new Set<string>();
+
+  for (const seed of CLASSIC_SEEDS) {
+    seen.add(seed.id);
+    const enr = ENRICHED_MAP[seed.id] ?? {};
+    const movie = buildClassicFromEnriched(seed.id, enr, seed);
+    if (movie) out.push(movie);
+  }
+
+  for (const [id, enr] of Object.entries(ENRICHED_MAP)) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const movie = buildClassicFromEnriched(id, enr);
+    if (movie) out.push(movie);
+  }
+
+  cachedClassics = out;
+  return cachedClassics.map((m) => ({ ...m }));
 }

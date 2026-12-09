@@ -619,9 +619,22 @@ export function SwipeView({ zip }: SwipeViewProps) {
                       </div>
                     </div>
                   )}
+                  {taste.topStudios && taste.topStudios.length > 0 && (
+                    <div>
+                      <div className="tinder-popover-label">Favorite Studios</div>
+                      <div className="tinder-chip-group">
+                        {taste.topStudios.map((s) => (
+                          <span key={s.name} className="tinder-taste-pill">
+                            {s.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <div className="tinder-popover-label">Your Profile</div>
                     <div className="tinder-taste-stats">
+                      {taste.vibeEnabled && <span>Neural Vibe Matching: <strong>Active</strong></span>}
                       {taste.preferredEra && <span>Era: <strong>{taste.preferredEra}</strong></span>}
                       <span>
                         Style:{' '}

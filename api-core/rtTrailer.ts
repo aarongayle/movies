@@ -14,6 +14,9 @@ export interface RtRichDetail {
   genres: string[];
   director: string | null;
   cast: string[];
+  distributor: string | null;
+  language: string | null;
+  boxOfficeUsd: number | null;
   synopsis: string | null;
   consensus: string | null;
   posterUrl: string | null;
@@ -272,6 +275,28 @@ export function parseRtRichPage(movieId: string, html: string): RtRichDetail {
     }
   }
 
+  // Extract Movie Info key/value metadata (Distributor, Original Language, Box Office)
+  const infoMap = new Map<string, string>();
+  const infoRe =
+    /data-qa="item-label"[^>]*>([\s\S]*?)<\/rt-text>[\s\S]*?<dd[^>]*data-qa="item-value-group"[^>]*>([\s\S]*?)<\/dd>/gi;
+  let im: RegExpExecArray | null;
+  while ((im = infoRe.exec(html))) {
+    const label = decodeHtml(im[1]);
+    if (label && !infoMap.has(label)) infoMap.set(label, decodeHtml(im[2]).replace(/\s+,/g, ','));
+  }
+  const distributor = infoMap.get('Distributor')?.split(',')[0].trim() || null;
+  const language = infoMap.get('Original Language')?.split(',')[0].trim() || null;
+  const rawBo = infoMap.get('Box Office (Gross USA)');
+  let boxOfficeUsd: number | null = null;
+  if (rawBo) {
+    const bm = rawBo.replace(/,/g, '').match(/\$\s*([\d.]+)\s*([KMB])?/i);
+    if (bm) {
+      const n = Number(bm[1]);
+      const mult = { K: 1e3, M: 1e6, B: 1e9 }[(bm[2] || '').toUpperCase() as 'K' | 'M' | 'B'] ?? 1;
+      if (Number.isFinite(n)) boxOfficeUsd = Math.round(n * mult);
+    }
+  }
+
   return {
     movieId,
     title,
@@ -281,6 +306,9 @@ export function parseRtRichPage(movieId: string, html: string): RtRichDetail {
     genres,
     director,
     cast,
+    distributor,
+    language,
+    boxOfficeUsd,
     synopsis,
     consensus,
     posterUrl,

@@ -109,6 +109,15 @@ export interface StreamingMovie {
   distributor: string | null;
   genres: string[];
   popularRank: number | null; // rank on RT's "popular at home" list (1 = most popular)
+  // Extended RT page metadata (when enriched by nightly snapshot)
+  director?: string | null;
+  cast?: string[];
+  runtimeMinutes?: number | null;
+  rating?: string | null;
+  language?: string | null;
+  synopsis?: string | null;
+  consensus?: string | null;
+  trailerPublicId?: string | null;
   // Derived
   popularity: number; // 0-100 "likely to want to watch" score
   lesserKnown: boolean;
@@ -144,6 +153,10 @@ export interface SwipeMovie {
   genres: string[];
   director: string | null;
   cast: string[];
+  distributor?: string | null;
+  language?: string | null;
+  boxOfficeUsd?: number | null;
+  theatricalRelease?: 'wide' | 'limited' | null;
   synopsis: string | null;
   consensus: string | null;
   posterUrl: string | null;
@@ -159,6 +172,7 @@ export interface SwipeMovie {
   trailerPublicId?: string | null;
   trailerUrl?: string | null;
   youtubeId?: string | null;
+  embedding?: string | null; // server-only quantized int8 384-dim vector (stripped from API output)
   matchScore?: number;
   matchReason?: string | null;
 }
@@ -191,8 +205,10 @@ export interface TasteSummary {
   topGenres: Array<{ name: string; score: number }>;
   avoidGenres: Array<{ name: string; score: number }>;
   topDirectors: Array<{ name: string; score: number }>;
+  topStudios?: Array<{ name: string; score: number }>;
   preferredEra: string | null;
   criticsAffinity: 'critics' | 'crowd' | 'balanced';
+  vibeEnabled?: boolean;
   ready: boolean;
 }
 

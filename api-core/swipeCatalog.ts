@@ -61,6 +61,10 @@ function mergeMovie(existing: SwipeMovie, incoming: SwipeMovie): SwipeMovie {
     genres,
     director: existing.director ?? incoming.director,
     cast,
+    distributor: existing.distributor ?? incoming.distributor ?? null,
+    language: existing.language ?? incoming.language ?? null,
+    boxOfficeUsd: existing.boxOfficeUsd ?? incoming.boxOfficeUsd ?? null,
+    theatricalRelease: existing.theatricalRelease ?? incoming.theatricalRelease ?? null,
     synopsis: existing.synopsis ?? incoming.synopsis,
     consensus: existing.consensus ?? incoming.consensus,
     posterUrl: existing.posterUrl ?? incoming.posterUrl,
@@ -76,6 +80,7 @@ function mergeMovie(existing: SwipeMovie, incoming: SwipeMovie): SwipeMovie {
     trailerPublicId: existing.trailerPublicId ?? incoming.trailerPublicId,
     trailerUrl: existing.trailerUrl ?? incoming.trailerUrl,
     youtubeId: existing.youtubeId ?? incoming.youtubeId,
+    embedding: existing.embedding ?? incoming.embedding ?? null,
   };
 }
 
@@ -257,13 +262,17 @@ export async function buildUnifiedCatalog(opts: {
         id: sm.id,
         title: sm.title,
         releaseYear: yearFromTheatrical || yearFromStreaming || null,
-        rating: null,
-        runtimeMinutes: null,
+        rating: sm.rating ?? null,
+        runtimeMinutes: sm.runtimeMinutes ?? null,
         genres: sm.genres,
-        director: null,
-        cast: [],
-        synopsis: null,
-        consensus: null,
+        director: sm.director ?? null,
+        cast: sm.cast ?? [],
+        distributor: sm.distributor ?? null,
+        language: sm.language ?? null,
+        boxOfficeUsd: sm.boxOfficeUsd ?? null,
+        theatricalRelease: sm.theatricalRelease ?? null,
+        synopsis: sm.synopsis ?? null,
+        consensus: sm.consensus ?? null,
         posterUrl: upgradePoster(sm.posterUrl),
         backdropUrl: null,
         rtUrl: sm.rtUrl,
@@ -279,6 +288,7 @@ export async function buildUnifiedCatalog(opts: {
           freeStreaming,
           paidStreaming,
         },
+        trailerPublicId: sm.trailerPublicId ?? null,
       });
     }
   }

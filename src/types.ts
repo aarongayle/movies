@@ -200,8 +200,10 @@ export interface TasteSummary {
   topGenres: Array<{ name: string; score: number }>;
   avoidGenres: Array<{ name: string; score: number }>;
   topDirectors: Array<{ name: string; score: number }>;
+  topStudios?: Array<{ name: string; score: number }>;
   preferredEra: string | null;
   criticsAffinity: 'critics' | 'crowd' | 'balanced';
+  vibeEnabled?: boolean;
   ready: boolean;
 }
 

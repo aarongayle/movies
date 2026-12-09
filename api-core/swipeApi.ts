@@ -15,6 +15,12 @@ export interface SwipeApiEnv {
   devUserEmail?: string; // local dev only when CF Access is unset
 }
 
+function stripEmbedding(movie: SwipeMovie): SwipeMovie {
+  if (!movie.embedding) return movie;
+  const { embedding: _drop, ...clean } = movie;
+  return clean;
+}
+
 function json(body: unknown, status = 200, cacheControl = 'no-store'): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -332,11 +338,16 @@ export async function handleSwipeRequest(
 
     const partnerSwipesMap = await store.getSwipesForProfiles(partnerIds);
     const partnerLikedIds = new Set<string>();
+    const partnerLikeCounts = new Map<string, number>();
     const partnerDislikedIds = new Set<string>();
     for (const swipes of partnerSwipesMap.values()) {
       for (const s of swipes) {
-        if (s.decision === 'like') partnerLikedIds.add(s.movieId);
-        else if (s.decision === 'dislike') partnerDislikedIds.add(s.movieId);
+        if (s.decision === 'like') {
+          partnerLikedIds.add(s.movieId);
+          partnerLikeCounts.set(s.movieId, (partnerLikeCounts.get(s.movieId) ?? 0) + 1);
+        } else if (s.decision === 'dislike') {
+          partnerDislikedIds.add(s.movieId);
+        }
       }
     }
 
@@ -378,6 +389,7 @@ export async function handleSwipeRequest(
       userSwipes,
       allMoviesLookup,
       partnerLikedIds,
+      partnerLikeCounts,
       profileId: current.id,
       limit,
     });
@@ -505,14 +517,15 @@ export async function handleSwipeRequest(
     for (const swipe of userSwipes) {
       const movie = movieMap.get(swipe.movieId);
       if (!movie) continue;
+      const cleanMovie = stripEmbedding(movie);
 
       if (swipe.decision === 'watched' || swipe.decision === 'loved') {
-        watched.push(movie);
+        watched.push(cleanMovie);
         continue;
       }
       if (swipe.decision !== 'like') continue;
 
-      myLikes.push(movie);
+      myLikes.push(cleanMovie);
 
       const matchedWith: Array<{ id: string; name: string; avatarColor: string }> = [];
       const dislikedBy: Array<{ id: string; name: string; avatarColor: string }> = [];
@@ -526,10 +539,10 @@ export async function handleSwipeRequest(
       }
 
       if (matchedWith.length > 0) {
-        matches.push({ movie, matchedWith, likedAt: swipe.updatedAt });
+        matches.push({ movie: cleanMovie, matchedWith, likedAt: swipe.updatedAt });
       }
       if (dislikedBy.length > 0 || (partners.length > 0 && matchedWith.length === 0)) {
-        solo.push({ movie, dislikedBy, unswipedBy, likedAt: swipe.updatedAt });
+        solo.push({ movie: cleanMovie, dislikedBy, unswipedBy, likedAt: swipe.updatedAt });
       }
     }
 
