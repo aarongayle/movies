@@ -229,12 +229,12 @@ export function rankDeckForUser(opts: {
   const swipedIds = new Set(userSwipes.map((s) => s.movieId));
   const unswiped = candidates.filter((m) => !swipedIds.has(m.id));
 
-  // Cold start (< 4 swipes): curate a diverse, high-appeal calibration deck mixing
-  // In Theaters, Streaming, and All-Time Greats across genres so the model learns fast.
+  // Cold start (< 4 swipes): curate a diverse, high-appeal calibration deck heavily
+  // favoring current In Theaters & Recent Streaming (~70%) with iconic All-Time Greats (~30%).
   if (model.totalSwipes < 4) {
     const theaters = unswiped.filter((m) => m.availability.inTheaters).sort((a, b) => b.popularity - a.popularity);
     const streaming = unswiped
-      .filter((m) => !m.availability.inTheaters && m.sources.includes('streaming'))
+      .filter((m) => !m.availability.inTheaters && m.sources.includes('streaming') && !m.sources.includes('classic'))
       .sort((a, b) => b.popularity - a.popularity);
     const classics = unswiped
       .filter((m) => m.sources.includes('classic') && !m.availability.inTheaters)
@@ -244,7 +244,6 @@ export function rankDeckForUser(opts: {
         return b.popularity + jB - (a.popularity + jA);
       });
 
-    // Interleave: classic -> theater -> streaming -> classic (diverse genres)
     const picked: SwipeMovie[] = [];
     const pickedIds = new Set<string>();
     const recentGenres: string[] = [];
@@ -267,15 +266,19 @@ export function rankDeckForUser(opts: {
       });
     };
 
-    const maxRounds = Math.ceil(limit / 3) + 2;
+    // Cadence per 4 cards: Theater/Streaming -> Streaming -> Theater/Streaming -> Classic (75% new, 25% classic)
+    const maxRounds = Math.ceil(limit / 4) + 3;
     for (let i = 0; i < maxRounds && picked.length < limit; i++) {
-      if (i % 3 === 0) takeFrom(theaters, 'Playing in theaters now');
-      takeFrom(classics, 'All-time great · Taste calibration');
+      takeFrom(theaters.length > i ? theaters : streaming, theaters.length > i ? 'Playing in theaters now' : 'New on streaming');
       takeFrom(streaming, 'Trending on streaming');
-      if (i % 3 !== 0) takeFrom(theaters, 'Playing in theaters now');
+      if (i % 2 === 0 && theaters.length > 0) {
+        takeFrom(theaters, 'Playing in theaters now');
+      } else {
+        takeFrom(streaming, 'Popular recent release');
+      }
+      takeFrom(classics, 'All-time great');
     }
 
-    // Top up if any bucket ran dry
     for (const m of unswiped) {
       if (picked.length >= limit) break;
       if (pickedIds.has(m.id)) continue;
@@ -299,11 +302,17 @@ export function rankDeckForUser(opts: {
   const avgAudiencePref =
     model.audienceLikedCount > 0 ? model.audienceLikedSum / model.audienceLikedCount : 82;
 
+  const currentYear = new Date().getUTCFullYear();
+
   const scored = unswiped.map((movie) => {
     const reasons: Array<{ weight: number; text: string }> = [];
+    const isModernRelease =
+      movie.availability.inTheaters ||
+      (movie.sources.includes('streaming') && !movie.sources.includes('classic')) ||
+      (movie.releaseYear !== null && movie.releaseYear >= currentYear - 2);
 
     // 1. Genre affinity (heaviest signal)
-    const normGenres = [...new Set(movie.genres.map(normalizeGenre).filter(Boolean))];
+    const normGenres = [...new Set((movie.genres ?? []).map(normalizeGenre).filter(Boolean))];
     let genreAffinity = 0;
     let bestGenre: { name: string; score: number } | null = null;
     if (normGenres.length > 0) {
@@ -331,20 +340,21 @@ export function rankDeckForUser(opts: {
     // 3. Cast overlap
     let castAffinity = 0;
     let bestActor: { name: string; score: number } | null = null;
-    for (const actor of movie.cast.slice(0, 4)) {
+    for (const actor of (movie.cast ?? []).slice(0, 4)) {
       const as = smoothedScore(model.cast.get(actor), 1.4);
       castAffinity += as;
       if (!bestActor || as > bestActor.score) bestActor = { name: actor, score: as };
     }
-    if (movie.cast.length > 0) castAffinity /= Math.min(4, movie.cast.length);
+    if ((movie.cast ?? []).length > 0) castAffinity /= Math.min(4, movie.cast.length);
     if (bestActor && bestActor.score > 0.25) {
       reasons.push({ weight: bestActor.score * 1.7, text: bestActor.name });
     }
 
-    // 4. Era affinity
+    // 4. Era affinity (never penalize brand-new releases just because the user loved older classics!)
     const era = getEraBucket(movie.releaseYear);
-    const eraAffinity = era ? smoothedScore(model.eras.get(era), 2.0) : 0;
-    if (era && eraAffinity > 0.25) {
+    const rawEraAffinity = era ? smoothedScore(model.eras.get(era), 2.0) : 0;
+    const eraAffinity = isModernRelease ? Math.max(0.05, rawEraAffinity) : rawEraAffinity;
+    if (!isModernRelease && era && eraAffinity > 0.25) {
       reasons.push({ weight: eraAffinity * 1.2, text: ERA_LABELS[era] });
     }
 
@@ -362,7 +372,6 @@ export function rankDeckForUser(opts: {
           ? 0.3 * criticsN + 0.7 * audienceN
           : 0.5 * criticsN + 0.5 * audienceN;
 
-    // Bonus if the movie's critics/audience scores closely match the user's liked range
     const scoreCloseness =
       movie.criticsScore !== null && movie.audienceScore !== null
         ? 1 - (Math.abs(movie.criticsScore - avgCriticsPref) + Math.abs(movie.audienceScore - avgAudiencePref)) / 140
@@ -371,70 +380,72 @@ export function rankDeckForUser(opts: {
     // 7. Popularity baseline (0..1)
     const popNorm = Math.min(1, Math.max(0, movie.popularity / 100));
 
-    // 8. Subtle partner-overlap boost (helps surface potential matches sooner without spoiling)
-    const partnerBoost = partnerLikedIds.has(movie.id) ? 0.16 : 0;
+    // 8. Partner-overlap boost (surfaces shared matches faster without spoiling)
+    const partnerBoost = partnerLikedIds.has(movie.id) ? 0.18 : 0;
 
-    // Combined raw score roughly in [-1, +1.5]
-    const tasteSignal =
-      genreAffinity * 0.44 +
-      directorAffinity * 0.24 +
-      castAffinity * 0.14 +
-      eraAffinity * 0.12 +
-      runtimeAffinity * 0.06;
+    const tasteSignal = isModernRelease
+      ? genreAffinity * 0.62 + directorAffinity * 0.18 + castAffinity * 0.12 + runtimeAffinity * 0.08
+      : genreAffinity * 0.44 +
+        directorAffinity * 0.24 +
+        castAffinity * 0.14 +
+        eraAffinity * 0.12 +
+        runtimeAffinity * 0.06;
 
     const combined =
-      tasteSignal * 0.65 +
+      tasteSignal * 0.62 +
       qualityAlign * 0.18 +
-      scoreCloseness * 0.07 +
-      popNorm * 0.1 +
+      scoreCloseness * 0.06 +
+      popNorm * 0.14 +
       partnerBoost;
 
-    // Convert to a friendly 52%–98% predicted match percentage
-    const matchScore = Math.max(48, Math.min(98, Math.round(68 + combined * 32)));
+    const matchScore = Math.max(52, Math.min(98, Math.round(70 + combined * 30)));
 
-    // Build human-readable reason
     reasons.sort((a, b) => b.weight - a.weight);
     let matchReason: string;
     if (reasons.length >= 2) {
       matchReason = `Matches ${reasons[0].text} & ${reasons[1].text}`;
     } else if (reasons.length === 1) {
-      const prefix = movie.sources.includes('classic')
-        ? 'All-time pick'
-        : movie.availability.inTheaters
-          ? 'In theaters'
-          : 'Streaming pick';
+      const prefix = movie.availability.inTheaters
+        ? 'In theaters'
+        : isModernRelease
+          ? 'New on streaming'
+          : 'All-time pick';
       matchReason = `${prefix} · Fits your ${reasons[0].text} taste`;
     } else if (movie.availability.inTheaters) {
-      matchReason = 'In theaters near you';
-    } else if (movie.sources.includes('classic')) {
-      matchReason = `All-time classic (${movie.releaseYear ?? ''})`.trim();
+      matchReason = 'Playing in theaters near you';
+    } else if (isModernRelease) {
+      matchReason = 'Trending recent release';
     } else {
-      matchReason = 'Fresh discovery for your taste';
+      matchReason = `All-time classic (${movie.releaseYear ?? ''})`.trim();
     }
 
-    // Small deterministic jitter so the deck feels alive across sessions
     const jitter = deterministicJitter(`${profileId}:${movie.id}:${model.totalSwipes}`) * 0.04;
 
     return {
       movie: { ...movie, matchScore, matchReason },
       rankScore: combined + jitter,
-      isClassic: movie.sources.includes('classic') && !movie.availability.inTheaters,
-      isRecent: movie.availability.inTheaters || movie.sources.includes('streaming'),
+      inTheaters: movie.availability.inTheaters,
+      isModern: isModernRelease,
     };
   });
 
-  scored.sort((a, b) => b.rankScore - a.rankScore);
+  // Rank each pool independently so older classics (which have rich director/cast tags
+  // and 90+ historical popularity) never crowd out current theaters & new streaming releases!
+  const theatersRanked = scored.filter((x) => x.inTheaters).sort((a, b) => b.rankScore - a.rankScore);
+  const recentStreamingRanked = scored
+    .filter((x) => !x.inTheaters && x.isModern)
+    .sort((a, b) => b.rankScore - a.rankScore);
+  const classicsRanked = scored
+    .filter((x) => !x.inTheaters && !x.isModern)
+    .sort((a, b) => b.rankScore - a.rankScore);
 
-  // Explore/Exploit blend: ~80% top personalized picks (balanced between recent + classics),
-  // ~20% high-quality exploration picks so users discover fresh genres & eras!
-  const topPool = scored.slice(0, Math.min(scored.length, limit * 2));
   const avoidedGenreSet = new Set(taste.avoidGenres.map((g) => g.name));
-  const explorePool = scored
-    .slice(Math.min(scored.length, limit))
+  const explorePool = recentStreamingRanked
+    .slice(Math.min(recentStreamingRanked.length, 24))
     .filter(
       (x) =>
-        ((x.movie.criticsScore ?? 0) >= 80 || (x.movie.audienceScore ?? 0) >= 82 || x.movie.popularity >= 78) &&
-        !x.movie.genres.some((g) => avoidedGenreSet.has(normalizeGenre(g)))
+        ((x.movie.criticsScore ?? 0) >= 75 || (x.movie.audienceScore ?? 0) >= 78 || x.movie.popularity >= 55) &&
+        !(x.movie.genres ?? []).some((g) => avoidedGenreSet.has(normalizeGenre(g)))
     )
     .sort(
       (a, b) =>
@@ -442,60 +453,70 @@ export function rankDeckForUser(opts: {
         deterministicJitter(`exp:${profileId}:${a.movie.id}:${model.totalSwipes}`)
     );
 
+  // Interleave at ~72% New Releases (Theaters + Recent Streaming) and ~28% All-Time Greats!
+  // Pattern per 7 cards: [Theater/Recent, Recent, Recent, Classic, Theater/Recent, Recent/Explore, Classic]
   const deck: SwipeMovie[] = [];
   const used = new Set<string>();
-  let topIdx = 0;
-  let expIdx = 0;
-  let consecutiveClassics = 0;
-  let consecutiveRecent = 0;
+  let tIdx = 0;
+  let rIdx = 0;
+  let cIdx = 0;
+  let eIdx = 0;
 
-  while (deck.length < limit && (topIdx < topPool.length || expIdx < explorePool.length)) {
-    // Every 5th card, inject an exploration pick if available
-    const wantExplore = deck.length > 0 && deck.length % 5 === 4 && expIdx < explorePool.length;
-    if (wantExplore) {
-      const candidate = explorePool[expIdx++];
-      if (!used.has(candidate.movie.id)) {
-        used.add(candidate.movie.id);
-        deck.push({
-          ...candidate.movie,
-          matchReason: candidate.isClassic
-            ? `Wildcard classic · ${candidate.movie.genres[0] ?? 'Acclaimed'}`
-            : `Fresh discovery · ${candidate.movie.genres[0] ?? 'Trending'}`,
-        });
-        continue;
-      }
+  const pullNext = (pool: typeof scored, idxRef: () => number, inc: () => void, overrideReason?: string): boolean => {
+    while (idxRef() < pool.length) {
+      const item = pool[idxRef()];
+      inc();
+      if (used.has(item.movie.id)) continue;
+      used.add(item.movie.id);
+      deck.push(overrideReason ? { ...item.movie, matchReason: overrideReason } : item.movie);
+      return true;
     }
+    return false;
+  };
 
-    // Otherwise take from top personalized pool, keeping a lively balance of new releases & classics
-    let chosenIdx = -1;
-    for (let j = topIdx; j < Math.min(topPool.length, topIdx + 12); j++) {
-      const cand = topPool[j];
-      if (used.has(cand.movie.id)) continue;
-      if (consecutiveClassics >= 2 && cand.isClassic && !cand.isRecent) continue;
-      if (consecutiveRecent >= 2 && cand.isRecent && !cand.isClassic) continue;
-      chosenIdx = j;
-      break;
-    }
+  const pattern: Array<'theater' | 'recent' | 'classic' | 'explore'> = [
+    'theater',
+    'recent',
+    'recent',
+    'classic',
+    'theater',
+    'explore',
+    'recent',
+    'classic',
+  ];
 
-    if (chosenIdx < 0) {
-      while (topIdx < topPool.length && used.has(topPool[topIdx].movie.id)) topIdx++;
-      if (topIdx >= topPool.length) break;
-      chosenIdx = topIdx;
-    }
+  let step = 0;
+  let safety = 0;
+  while (deck.length < limit && safety < limit * 4) {
+    safety++;
+    const slot = pattern[step % pattern.length];
+    step++;
 
-    const picked = topPool[chosenIdx];
-    used.add(picked.movie.id);
-    if (chosenIdx === topIdx) topIdx++;
-
-    if (picked.isClassic && !picked.isRecent) {
-      consecutiveClassics++;
-      consecutiveRecent = 0;
+    let added = false;
+    if (slot === 'theater') {
+      added =
+        pullNext(theatersRanked, () => tIdx, () => { tIdx++; }) ||
+        pullNext(recentStreamingRanked, () => rIdx, () => { rIdx++; });
+    } else if (slot === 'recent') {
+      added =
+        pullNext(recentStreamingRanked, () => rIdx, () => { rIdx++; }) ||
+        pullNext(theatersRanked, () => tIdx, () => { tIdx++; });
+    } else if (slot === 'explore') {
+      added =
+        pullNext(explorePool, () => eIdx, () => { eIdx++; }, 'Fresh discovery on streaming') ||
+        pullNext(recentStreamingRanked, () => rIdx, () => { rIdx++; });
     } else {
-      consecutiveRecent++;
-      consecutiveClassics = 0;
+      added = pullNext(classicsRanked, () => cIdx, () => { cIdx++; });
     }
 
-    deck.push(picked.movie);
+    if (!added) {
+      // Fallback to whichever pool still has movies (e.g. when user filtered to only Classics or only Theaters)
+      const any =
+        pullNext(recentStreamingRanked, () => rIdx, () => { rIdx++; }) ||
+        pullNext(theatersRanked, () => tIdx, () => { tIdx++; }) ||
+        pullNext(classicsRanked, () => cIdx, () => { cIdx++; });
+      if (!any) break;
+    }
   }
 
   return { deck, taste };

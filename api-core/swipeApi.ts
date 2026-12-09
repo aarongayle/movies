@@ -332,10 +332,20 @@ export async function handleSwipeRequest(
 
     const partnerSwipesMap = await store.getSwipesForProfiles(partnerIds);
     const partnerLikedIds = new Set<string>();
+    const partnerDislikedIds = new Set<string>();
     for (const swipes of partnerSwipesMap.values()) {
       for (const s of swipes) {
         if (s.decision === 'like') partnerLikedIds.add(s.movieId);
+        else if (s.decision === 'dislike') partnerDislikedIds.add(s.movieId);
       }
+    }
+
+    let matchCount = 0;
+    let soloPassedCount = 0;
+    for (const s of userSwipes) {
+      if (s.decision !== 'like') continue;
+      if (partnerLikedIds.has(s.movieId)) matchCount++;
+      if (partnerDislikedIds.has(s.movieId)) soloPassedCount++;
     }
 
     const allMoviesLookup = new Map<string, SwipeMovie>();
@@ -380,6 +390,8 @@ export async function handleSwipeRequest(
       taste,
       totalCatalog: catalog.length,
       unswipedCount,
+      matchCount,
+      soloPassedCount,
     });
   }
 

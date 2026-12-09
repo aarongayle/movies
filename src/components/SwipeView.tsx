@@ -107,6 +107,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
   // Matches & Solo state
   const [matchesData, setMatchesData] = useState<SwipeMatchesResponse | null>(null);
   const [matchesLoading, setMatchesLoading] = useState(false);
+  const [badgeCounts, setBadgeCounts] = useState<{ matches: number; solo: number }>({ matches: 0, solo: 0 });
 
   // Full-stage Tinder Match Celebration overlay
   const [matchOverlay, setMatchOverlay] = useState<{ movie: SwipeMovie; partners: PartnerBadge[] } | null>(null);
@@ -153,6 +154,12 @@ export function SwipeView({ zip }: SwipeViewProps) {
       });
       setDeck(res.deck);
       setTaste(res.taste);
+      if (typeof res.matchCount === 'number' || typeof res.soloPassedCount === 'number') {
+        setBadgeCounts({
+          matches: res.matchCount ?? 0,
+          solo: res.soloPassedCount ?? 0,
+        });
+      }
     } catch (err) {
       setDeckError(err instanceof Error ? err.message : 'Failed to load swipe deck.');
     } finally {
@@ -177,9 +184,8 @@ export function SwipeView({ zip }: SwipeViewProps) {
   useEffect(() => {
     if (currentProfile) {
       loadDeck();
-      loadMatches();
     }
-  }, [currentProfile?.id, zip, sourceFilter, availFilter, serviceFilter, loadDeck, loadMatches]);
+  }, [currentProfile?.id, zip, sourceFilter, availFilter, serviceFilter, loadDeck]);
 
   const ensureTrailer = useCallback((movie: SwipeMovie) => {
     if (trailersRef.current[movie.id] || inflightRef.current.has(movie.id)) return;
@@ -249,9 +255,9 @@ export function SwipeView({ zip }: SwipeViewProps) {
 
         if (res.instantMatches && res.instantMatches.length > 0) {
           setMatchOverlay({ movie: snapshotMovie, partners: res.instantMatches });
+          setBadgeCounts((prev) => ({ ...prev, matches: prev.matches + 1 }));
         }
 
-        loadMatches();
         if (deck.length <= 5) {
           loadDeck();
         }
@@ -387,8 +393,10 @@ export function SwipeView({ zip }: SwipeViewProps) {
     );
   }
 
-  const matchCount = matchesData?.matches.length ?? 0;
-  const soloPassedCount = matchesData?.solo.filter((s) => s.dislikedBy.length > 0).length ?? 0;
+  const matchCount = matchesData ? matchesData.matches.length : badgeCounts.matches;
+  const soloPassedCount = matchesData
+    ? matchesData.solo.filter((s) => s.dislikedBy.length > 0).length
+    : badgeCounts.solo;
   const visibleStack = deck.slice(0, 3);
   const topMovie = deck[0] ?? null;
   const hasActiveFilter = sourceFilter !== 'all' || availFilter !== 'all' || serviceFilter !== 'all';

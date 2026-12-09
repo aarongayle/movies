@@ -242,6 +242,8 @@ export interface SwipeDeckResponse {
   taste: TasteSummary;
   totalCatalog: number;
   unswipedCount: number;
+  matchCount?: number;
+  soloPassedCount?: number;
 }
 
 export interface SwipeMatchesResponse {

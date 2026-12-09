@@ -385,7 +385,7 @@ function matchFromBrowseMap(
 
 export async function enrichMoviesWithRottenTomatoes<
   T extends { cleanTitle: string; releaseYear: number | null; rt: RottenTomatoesInfo; showings: unknown[] }
->(movies: T[], concurrency = 5): Promise<void> {
+>(movies: T[], concurrency = 5, opts: { browseOnly?: boolean } = {}): Promise<void> {
   const browseMap = await getBrowseInTheatersMap();
 
   // Prioritize movies playing at the most theaters so budget goes to main releases first
@@ -409,6 +409,8 @@ export async function enrichMoviesWithRottenTomatoes<
 
     needsRemote.push(movie);
   }
+
+  if (opts.browseOnly) return;
 
   // Keep total subrequests safely within Cloudflare Workers Free Plan's 50-subrequest limit
   let remainingSearchBudget = 16;

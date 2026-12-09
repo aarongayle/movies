@@ -3,7 +3,7 @@ import { fetchWithTimeout, TTLCache } from './cache.js';
 import { DEFAULT_ZIP } from './location.js';
 import { normalizeKey } from './rottenTomatoes.js';
 import { getShowtimesForZip, getTodayLocalDate } from './showtimes.js';
-import { getStreamingMovies } from './streaming.js';
+import { getStreamingMoviesFast } from './streaming.js';
 import type { CatalogSource, MovieAvailability, SwipeMovie } from './types.js';
 
 const SUBSCRIPTION_SERVICES = new Set([
@@ -178,8 +178,10 @@ export async function buildUnifiedCatalog(opts: {
   const includeTheaters = opts.includeTheaters ?? true;
 
   const [theatersRes, streamingRes, tmdbRes] = await Promise.allSettled([
-    includeTheaters ? getShowtimesForZip(zip, getTodayLocalDate(), zip === DEFAULT_ZIP ? 'default' : 'zip') : Promise.resolve(null),
-    getStreamingMovies(),
+    includeTheaters
+      ? getShowtimesForZip(zip, getTodayLocalDate(), zip === DEFAULT_ZIP ? 'default' : 'zip', { lightRt: true })
+      : Promise.resolve(null),
+    getStreamingMoviesFast(),
     fetchTmdbSupplements(opts.tmdbApiKey),
   ]);
 

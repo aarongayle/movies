@@ -177,10 +177,15 @@ export function getTodayLocalDate(): string {
 export async function getShowtimesForZip(
   zip: string,
   date: string,
-  source: 'zip' | 'ip' | 'default' = 'zip'
+  source: 'zip' | 'ip' | 'default' = 'zip',
+  opts: { lightRt?: boolean } = {}
 ): Promise<ShowtimesResponse> {
   const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getTodayLocalDate();
-  const cacheKey = `${zip}::${cleanDate}`;
+  const fullCached = showtimesCache.get(`${zip}::${cleanDate}`);
+  if (fullCached) {
+    return { ...fullCached, location: { ...fullCached.location, source } };
+  }
+  const cacheKey = `${zip}::${cleanDate}${opts.lightRt ? '::light' : ''}`;
 
   const data = await showtimesCache.getOrLoad(cacheKey, async () => {
     const location = await lookupZip(zip, source);
@@ -344,7 +349,7 @@ export async function getShowtimesForZip(
       m.showings.sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
     }
 
-    await enrichMoviesWithRottenTomatoes(movies, 5);
+    await enrichMoviesWithRottenTomatoes(movies, 5, { browseOnly: opts.lightRt });
 
     return {
       location,

@@ -380,18 +380,26 @@ export function SwipeCard({
   const runtimeLabel = formatRuntime(movie.runtimeMinutes ?? trailer?.runtimeMinutes ?? null);
   const ratingLabel = movie.rating ?? trailer?.rating ?? null;
   const synopsisText = movie.synopsis ?? trailer?.synopsis ?? null;
+  const baseAvailability = movie.availability ?? {
+    inTheaters: false,
+    theaterNames: [],
+    freeStreaming: [],
+    paidStreaming: [],
+  };
   const effectiveAvailability = trailer?.availability
     ? {
-        inTheaters: movie.availability.inTheaters || trailer.availability.inTheaters,
-        theaterNames: movie.availability.theaterNames,
-        freeStreaming: movie.availability.freeStreaming.length
-          ? movie.availability.freeStreaming
+        inTheaters: baseAvailability.inTheaters || trailer.availability.inTheaters,
+        theaterNames: baseAvailability.theaterNames ?? [],
+        freeStreaming: baseAvailability.freeStreaming.length
+          ? baseAvailability.freeStreaming
           : trailer.availability.freeStreaming,
-        paidStreaming: movie.availability.paidStreaming.length
-          ? movie.availability.paidStreaming
+        paidStreaming: baseAvailability.paidStreaming.length
+          ? baseAvailability.paidStreaming
           : trailer.availability.paidStreaming,
       }
-    : movie.availability;
+    : baseAvailability;
+  const safeSources = movie.sources ?? [];
+  const safeGenres = movie.genres ?? [];
 
   const poster = movie.posterUrl || trailer?.posterUrl || null;
 
@@ -515,9 +523,9 @@ export function SwipeCard({
                 <Sparkles size={11} />
                 <span>{movie.matchScore}% Match</span>
               </span>
-            ) : movie.availability.inTheaters ? (
+            ) : effectiveAvailability.inTheaters ? (
               <span className="tinder-tag-pill theaters">Now Playing</span>
-            ) : movie.sources.includes('classic') ? (
+            ) : safeSources.includes('classic') ? (
               <span className="tinder-tag-pill">All-Time Great</span>
             ) : null}
 
@@ -602,7 +610,7 @@ export function SwipeCard({
           <>
             <div className="tinder-chips-row">
               <AvailabilityBadges availability={effectiveAvailability} compact onCard />
-              {movie.genres.slice(0, 2).map((g) => (
+              {safeGenres.slice(0, 2).map((g) => (
                 <span key={g} className="tinder-genre-chip">
                   {g}
                 </span>

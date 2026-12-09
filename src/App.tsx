@@ -110,8 +110,9 @@ export function App() {
     }
   }, [zip, activeTab]);
 
-  // Load showtimes + Rotten Tomatoes scores whenever zip or date changes
+  // Load showtimes + Rotten Tomatoes scores only when on In Theaters tab (or when zip/date changes)
   useEffect(() => {
+    if (activeTab !== 'theaters') return;
     const controller = new AbortController();
     let active = true;
 
@@ -143,7 +144,7 @@ export function App() {
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zip, date]);
+  }, [zip, date, activeTab]);
 
   const handleDetectIp = async () => {
     setDetectingIp(true);

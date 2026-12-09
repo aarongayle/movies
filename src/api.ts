@@ -81,9 +81,18 @@ export const AVAILABLE_STREAMING_SERVICES = [
 
 async function swipeFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { credentials: 'same-origin', ...init });
-  const body = (await res.json()) as T & { error?: string };
+  const text = await res.text();
+  let body: (T & { error?: string }) | null = null;
+  try {
+    body = text ? (JSON.parse(text) as T & { error?: string }) : null;
+  } catch {
+    body = null;
+  }
   if (!res.ok) {
-    throw new Error(body.error || `Request failed (${res.status})`);
+    throw new Error(body?.error || `Request failed (${res.status})`);
+  }
+  if (!body) {
+    throw new Error('Unexpected empty response from server.');
   }
   return body;
 }

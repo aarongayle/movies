@@ -14,6 +14,7 @@ import type { StreamingMovie, StreamingResponse } from './types.js';
  */
 
 const streamingCache = new TTLCache<StreamingResponse>(60 * 60 * 1000);
+const snapshotOnlyCache = new TTLCache<StreamingResponse>(60 * 60 * 1000);
 
 type SnapshotLoader = () => Promise<StreamingSnapshot | null>;
 
@@ -145,6 +146,74 @@ export async function getStreamingMovies(): Promise<StreamingResponse> {
       today,
       fetchedAt: new Date().toISOString(),
       dataGeneratedAt: snapshot?.generatedAt ?? null,
+      services: SERVICE_ORDER.filter((s) => allServices.has(s)),
+      movies,
+    };
+  });
+}
+
+/**
+ * Lightweight snapshot-only streaming loader (1 single subrequest!) used by
+ * Movie Tinder's unified catalog so Cloudflare Workers stays well under its
+ * 50-subrequest budget even on cold isolates.
+ */
+export async function getStreamingMoviesFast(): Promise<StreamingResponse> {
+  const fullCached = streamingCache.get('streaming_all');
+  if (fullCached) return fullCached;
+
+  return snapshotOnlyCache.getOrLoad('streaming_snap', async () => {
+    const today = getTodayIso();
+    const snapshot = await snapshotLoader().catch(() => null);
+    if (!snapshot) {
+      return getStreamingMovies();
+    }
+
+    const movies: StreamingMovie[] = [];
+    const allServices = new Set<string>();
+    for (const m of snapshot.movies) {
+      if (m.streamingDate > today) continue;
+      const popularRank = snapshot.popular[m.id] ?? null;
+      if (m.criticsScore === null && m.audienceScore === null && !popularRank) continue;
+      const meta = m.meta;
+      const base = {
+        criticsScore: m.criticsScore,
+        audienceScore: m.audienceScore,
+        criticReviewCount: meta?.criticReviewCount ?? null,
+        audienceRatingCount: meta?.audienceRatingCount ?? null,
+        audienceVerified: meta?.audienceVerified ?? false,
+        boxOfficeUsd: meta?.boxOfficeUsd ?? null,
+        theatricalRelease: meta?.theatricalRelease ?? null,
+        popularRank,
+      };
+      const derived = scorePopularity({ ...base, enriched: Boolean(meta) });
+      let services = [...m.services];
+      if (services.includes('Digital')) services = services.filter((s) => s !== 'Prime Video');
+      services.sort((a, b) => SERVICE_ORDER.indexOf(a) - SERVICE_ORDER.indexOf(b));
+      services.forEach((s) => allServices.add(s));
+      movies.push({
+        id: m.id,
+        title: m.title,
+        streamingDate: m.streamingDate,
+        streamingDateLabel: m.streamingDateLabel,
+        posterUrl: m.posterUrl,
+        rtUrl: m.rtUrl,
+        criticsCertified: m.criticsCertified,
+        audienceCertified: m.audienceCertified,
+        services,
+        theatricalDate: meta?.theatricalDate ?? null,
+        distributor: meta?.distributor ?? null,
+        genres: meta?.genres ?? [],
+        ...base,
+        ...derived,
+      });
+    }
+
+    movies.sort((a, b) => b.popularity - a.popularity || b.streamingDate.localeCompare(a.streamingDate));
+
+    return {
+      today,
+      fetchedAt: new Date().toISOString(),
+      dataGeneratedAt: snapshot.generatedAt,
       services: SERVICE_ORDER.filter((s) => allServices.has(s)),
       movies,
     };
