@@ -1,6 +1,14 @@
+import type { DbAdapter } from './db.js';
 import { DEFAULT_ZIP, detectLocationByIp, isValidUsZip, lookupZip, type CfGeoHint } from './location.js';
 import { getShowtimesForZip, getTodayLocalDate } from './showtimes.js';
 import { getStreamingMovies } from './streaming.js';
+import { handleSwipeRequest, type SwipeApiEnv } from './swipeApi.js';
+
+export interface ApiContext {
+  cfGeo?: CfGeoHint;
+  db?: DbAdapter | null;
+  env?: SwipeApiEnv;
+}
 
 function jsonResponse(body: unknown, status = 200, cacheControl?: string): Response {
   const headers: Record<string, string> = {
@@ -12,9 +20,29 @@ function jsonResponse(body: unknown, status = 200, cacheControl?: string): Respo
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-export async function handleApiRequest(request: Request, cfGeo?: CfGeoHint): Promise<Response> {
+export async function handleApiRequest(
+  request: Request,
+  cfGeoOrCtx?: CfGeoHint | ApiContext
+): Promise<Response> {
+  const ctx: ApiContext =
+    cfGeoOrCtx && ('db' in cfGeoOrCtx || 'cfGeo' in cfGeoOrCtx || 'env' in cfGeoOrCtx)
+      ? (cfGeoOrCtx as ApiContext)
+      : { cfGeo: cfGeoOrCtx as CfGeoHint | undefined };
+  const cfGeo = ctx.cfGeo;
+
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/+$/, '');
+
+  if (pathname.startsWith('/api/swipe/')) {
+    try {
+      return await handleSwipeRequest(request, pathname, ctx.db ?? null, ctx.env ?? {});
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Swipe API error' },
+        500
+      );
+    }
+  }
 
   if (request.method !== 'GET') {
     return jsonResponse({ error: 'Method not allowed' }, 405);

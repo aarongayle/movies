@@ -5,6 +5,7 @@ import { Header } from './components/Header';
 import { MovieRow } from './components/MovieRow';
 import { SkeletonList } from './components/SkeletonList';
 import { StreamingView } from './components/StreamingView';
+import { SwipeView } from './components/SwipeView';
 import type {
   AppTab,
   ChainFilter,
@@ -37,7 +38,9 @@ function getInitialZip(): string {
 function getInitialTab(): AppTab {
   try {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('tab') === 'streaming') return 'streaming';
+    const tab = params.get('tab');
+    if (tab === 'streaming') return 'streaming';
+    if (tab === 'swipe' || params.has('u')) return 'swipe';
   } catch {
     // Ignore URL errors
   }
@@ -96,6 +99,8 @@ export function App() {
       }
       if (activeTab === 'streaming') {
         url.searchParams.set('tab', 'streaming');
+      } else if (activeTab === 'swipe') {
+        url.searchParams.set('tab', 'swipe');
       } else {
         url.searchParams.delete('tab');
       }
@@ -280,6 +285,8 @@ export function App() {
 
       {activeTab === 'streaming' ? (
         <StreamingView />
+      ) : activeTab === 'swipe' ? (
+        <SwipeView zip={zip} />
       ) : (
         <>
           <FilterBar
@@ -395,7 +402,9 @@ export function App() {
         <span>
           {activeTab === 'streaming'
             ? 'Streaming release dates & scores via Rotten Tomatoes.'
-            : 'Click any showtime to jump straight to ticket checkout.'}
+            : activeTab === 'swipe'
+              ? 'Swipe movies, press & hold posters for portrait previews, and match with watch partners.'
+              : 'Click any showtime to jump straight to ticket checkout.'}
         </span>
         <span>movies.gayle.dev · AMC · Regal · Rotten Tomatoes</span>
       </footer>

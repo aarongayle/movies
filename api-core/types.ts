@@ -122,3 +122,107 @@ export interface StreamingResponse {
   services: string[];
   movies: StreamingMovie[];
 }
+
+/* ── Movie Tinder (Swipe & Watch Partners) ── */
+
+export type SwipeDecision = 'like' | 'dislike' | 'watched';
+export type CatalogSource = 'theaters' | 'streaming' | 'classic' | 'tmdb';
+
+export interface MovieAvailability {
+  inTheaters: boolean;
+  theaterNames: string[];
+  freeStreaming: string[]; // subscription / free services (Netflix, Max, Hulu, etc.)
+  paidStreaming: string[]; // rent / buy digital platforms
+}
+
+export interface SwipeMovie {
+  id: string;
+  title: string;
+  releaseYear: number | null;
+  rating: string | null;
+  runtimeMinutes: number | null;
+  genres: string[];
+  director: string | null;
+  cast: string[];
+  synopsis: string | null;
+  consensus: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  rtUrl: string | null;
+  criticsScore: number | null;
+  criticsCertified: boolean;
+  audienceScore: number | null;
+  audienceCertified: boolean;
+  popularity: number;
+  sources: CatalogSource[];
+  availability: MovieAvailability;
+  trailerPublicId?: string | null;
+  trailerUrl?: string | null;
+  youtubeId?: string | null;
+  matchScore?: number;
+  matchReason?: string | null;
+}
+
+export interface SwipeProfile {
+  id: string;
+  name: string;
+  avatarColor: string;
+  token?: string;
+  isAdmin: boolean;
+  services: string[];
+  likeCount: number;
+  dislikeCount: number;
+  watchedCount: number;
+  createdAt: string;
+}
+
+export interface PartnerLink {
+  userAId: string;
+  userBId: string;
+  label: string | null;
+  createdAt: string;
+}
+
+export interface TasteSummary {
+  totalSwipes: number;
+  likeCount: number;
+  dislikeCount: number;
+  watchedCount: number;
+  topGenres: Array<{ name: string; score: number }>;
+  avoidGenres: Array<{ name: string; score: number }>;
+  topDirectors: Array<{ name: string; score: number }>;
+  preferredEra: string | null;
+  criticsAffinity: 'critics' | 'crowd' | 'balanced';
+  ready: boolean;
+}
+
+export interface MatchedMovie {
+  movie: SwipeMovie;
+  matchedWith: Array<{ id: string; name: string; avatarColor: string }>;
+  likedAt: string;
+}
+
+export interface SoloMovie {
+  movie: SwipeMovie;
+  dislikedBy: Array<{ id: string; name: string; avatarColor: string }>;
+  unswipedBy: Array<{ id: string; name: string; avatarColor: string }>;
+  likedAt: string;
+}
+
+export interface TrailerResolution {
+  movieId: string;
+  trailerUrl: string | null;
+  youtubeId: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  synopsis: string | null;
+  consensus: string | null;
+  director: string | null;
+  cast: string[];
+  rating: string | null;
+  runtimeMinutes: number | null;
+  releaseYear: number | null;
+  genres: string[];
+  availability: MovieAvailability | null;
+  durationSeconds: number | null;
+}

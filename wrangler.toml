@@ -1,3 +1,15 @@
 name = "movies"
 compatibility_date = "2026-01-01"
 pages_build_output_dir = "dist"
+
+# Cloudflare D1 database for Movie Tinder profiles, partner pairings & swipes.
+# Setup:
+#   npx wrangler d1 create movies-db
+#   npx wrangler d1 execute movies-db --remote --file=db/schema.sql
+# Then bind `DB` to `movies-db` in Cloudflare Pages -> Settings -> Bindings
+# (or uncomment below with your database_id).
+#
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "movies-db"
+# database_id = "<your-d1-database-id>"

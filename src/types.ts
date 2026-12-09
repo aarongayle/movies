@@ -123,8 +123,147 @@ export interface StreamingResponse {
   movies: StreamingMovie[];
 }
 
-export type AppTab = 'theaters' | 'streaming';
+export type AppTab = 'theaters' | 'streaming' | 'swipe';
 export type ChainFilter = 'all' | 'AMC' | 'Regal';
 export type TimeFilter = 'all' | 'matinee' | 'evening';
 export type SortBy = 'critics' | 'audience' | 'next' | 'title';
 export type StreamingSortBy = 'popular' | 'boxOffice' | 'critics' | 'audience' | 'newest' | 'title';
+
+/* ── Movie Tinder Types ── */
+
+export type SwipeDecision = 'like' | 'dislike' | 'watched';
+export type CatalogSource = 'theaters' | 'streaming' | 'classic' | 'tmdb';
+export type SwipeSubTab = 'deck' | 'matches' | 'solo' | 'partners';
+export type DeckSourceFilter = 'all' | 'new' | 'theaters' | 'streaming' | 'classics';
+export type AvailabilityFilter = 'all' | 'theaters' | 'free_streaming' | 'my_services' | 'paid_streaming';
+
+export interface MovieAvailability {
+  inTheaters: boolean;
+  theaterNames: string[];
+  freeStreaming: string[];
+  paidStreaming: string[];
+}
+
+export interface SwipeMovie {
+  id: string;
+  title: string;
+  releaseYear: number | null;
+  rating: string | null;
+  runtimeMinutes: number | null;
+  genres: string[];
+  director: string | null;
+  cast: string[];
+  synopsis: string | null;
+  consensus: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  rtUrl: string | null;
+  criticsScore: number | null;
+  criticsCertified: boolean;
+  audienceScore: number | null;
+  audienceCertified: boolean;
+  popularity: number;
+  sources: CatalogSource[];
+  availability: MovieAvailability;
+  trailerPublicId?: string | null;
+  trailerUrl?: string | null;
+  youtubeId?: string | null;
+  matchScore?: number;
+  matchReason?: string | null;
+}
+
+export interface SwipeProfile {
+  id: string;
+  name: string;
+  avatarColor: string;
+  token?: string;
+  isAdmin: boolean;
+  services: string[];
+  likeCount: number;
+  dislikeCount: number;
+  watchedCount: number;
+  createdAt: string;
+}
+
+export interface PartnerLink {
+  userAId: string;
+  userBId: string;
+  label: string | null;
+  createdAt: string;
+}
+
+export interface TasteSummary {
+  totalSwipes: number;
+  likeCount: number;
+  dislikeCount: number;
+  watchedCount: number;
+  topGenres: Array<{ name: string; score: number }>;
+  avoidGenres: Array<{ name: string; score: number }>;
+  topDirectors: Array<{ name: string; score: number }>;
+  preferredEra: string | null;
+  criticsAffinity: 'critics' | 'crowd' | 'balanced';
+  ready: boolean;
+}
+
+export interface PartnerBadge {
+  id: string;
+  name: string;
+  avatarColor: string;
+}
+
+export interface MatchedMovie {
+  movie: SwipeMovie;
+  matchedWith: PartnerBadge[];
+  likedAt: string;
+}
+
+export interface SoloMovie {
+  movie: SwipeMovie;
+  dislikedBy: PartnerBadge[];
+  unswipedBy: PartnerBadge[];
+  likedAt: string;
+}
+
+export interface SwipeBootstrapResponse {
+  storageKind: 'd1' | 'sqlite' | 'memory';
+  adminProtected: boolean;
+  isAdmin: boolean;
+  currentProfile: SwipeProfile | null;
+  profiles: SwipeProfile[];
+  partnerLinks: PartnerLink[];
+  partners: SwipeProfile[];
+}
+
+export interface SwipeDeckResponse {
+  deck: SwipeMovie[];
+  taste: TasteSummary;
+  totalCatalog: number;
+  unswipedCount: number;
+}
+
+export interface SwipeMatchesResponse {
+  partners: PartnerBadge[];
+  matches: MatchedMovie[];
+  solo: SoloMovie[];
+  myLikes: SwipeMovie[];
+  watched: SwipeMovie[];
+  taste: TasteSummary;
+}
+
+export interface TrailerResolution {
+  movieId: string;
+  trailerUrl: string | null;
+  youtubeId: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  synopsis: string | null;
+  consensus: string | null;
+  director: string | null;
+  cast: string[];
+  rating: string | null;
+  runtimeMinutes: number | null;
+  releaseYear: number | null;
+  genres: string[];
+  availability: MovieAvailability | null;
+  durationSeconds: number | null;
+}

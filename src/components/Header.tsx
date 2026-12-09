@@ -62,10 +62,10 @@ export function Header({
       <div className="header">
         <div className="brand">
           <h1 className="brand-title">Movies</h1>
-          <p className="brand-sub">AMC · Regal · Streaming · Rotten Tomatoes</p>
+          <p className="brand-sub">AMC · Regal · Streaming · Swipe &amp; Match</p>
         </div>
 
-        {activeTab === 'theaters' && (
+        {(activeTab === 'theaters' || activeTab === 'swipe') && (
           <div className="location-bar">
             {editing ? (
               <form className="location-form" onSubmit={submit}>
@@ -166,6 +166,14 @@ export function Header({
           aria-current={activeTab === 'streaming' ? 'page' : undefined}
         >
           Streaming
+        </button>
+        <button
+          type="button"
+          className={`primary-tab ${activeTab === 'swipe' ? 'active' : ''}`}
+          onClick={() => onChangeTab('swipe')}
+          aria-current={activeTab === 'swipe' ? 'page' : undefined}
+        >
+          Swipe
         </button>
       </nav>
     </header>
