@@ -125,7 +125,7 @@ export interface StreamingResponse {
 
 /* ── Movie Tinder (Swipe & Watch Partners) ── */
 
-export type SwipeDecision = 'like' | 'dislike' | 'watched';
+export type SwipeDecision = 'like' | 'dislike' | 'loved' | 'watched';
 export type CatalogSource = 'theaters' | 'streaming' | 'classic' | 'tmdb';
 
 export interface MovieAvailability {

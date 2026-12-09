@@ -2625,3 +2625,1054 @@ a.rt-card:hover {
   font-size: 0.68rem;
   font-weight: 500;
 }
+
+/* ── True Tinder Dark Cinema Stage & 4-Way Swipe Experience ── */
+
+.tinder-shell {
+  position: relative;
+  margin-top: 16px;
+  padding: 16px 18px 22px;
+  border-radius: 26px;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(253, 58, 115, 0.09), transparent 55%),
+    radial-gradient(circle at 80% 85%, rgba(42, 169, 255, 0.08), transparent 50%),
+    linear-gradient(180deg, #13141b 0%, #0b0c10 100%);
+  color: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(13, 14, 19, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: box-shadow 220ms ease;
+}
+
+.tinder-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  z-index: 0;
+}
+
+.tinder-shell.glow-right::before {
+  opacity: 1;
+  background: radial-gradient(circle at 75% 48%, rgba(33, 208, 124, 0.28), transparent 62%);
+}
+
+.tinder-shell.glow-left::before {
+  opacity: 1;
+  background: radial-gradient(circle at 25% 48%, rgba(253, 58, 115, 0.28), transparent 62%);
+}
+
+.tinder-shell.glow-up::before {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 24%, rgba(42, 169, 255, 0.32), transparent 62%);
+}
+
+.tinder-loading-box {
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.9rem;
+}
+
+/* Dark Tinder Sign-in Card */
+.tinder-signin-card {
+  position: relative;
+  z-index: 1;
+  max-width: 420px;
+  margin: 34px auto;
+  padding: 34px 28px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.tinder-flame-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fd267a 0%, #ff6036 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 26px rgba(253, 38, 122, 0.4);
+}
+
+.tinder-signin-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.tinder-signin-sub {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.google-signin-btn.dark-card-btn {
+  background: #ffffff;
+  color: #171614;
+  border-color: #ffffff;
+  border-radius: 999px;
+  font-weight: 600;
+  padding: 13px 20px;
+}
+
+.google-signin-btn.dark-card-btn:hover {
+  background: #f5f5f5;
+  transform: translateY(-1px);
+}
+
+.tinder-legend-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.legend-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.legend-pill.watch svg {
+  color: #21d07c;
+}
+.legend-pill.loved svg {
+  color: #2aa9ff;
+}
+.legend-pill.nope svg {
+  color: #fd3a73;
+}
+.legend-pill.hold svg {
+  color: #f5b731;
+}
+
+/* Top Bar inside Dark Tinder Stage */
+.tinder-topbar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.tinder-nav-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tinder-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.tinder-nav-pill:hover {
+  color: #ffffff;
+}
+
+.tinder-nav-pill.active {
+  background: linear-gradient(135deg, #fd267a 0%, #ff6036 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(253, 38, 122, 0.35);
+}
+
+.tinder-badge-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #fd3a73;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.tinder-badge-dot.muted {
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.tinder-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tinder-icon-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.tinder-icon-pill:hover,
+.tinder-icon-pill.active {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.filter-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #21d07c;
+}
+
+.tinder-avatar-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 140ms ease;
+}
+
+.tinder-avatar-btn:hover {
+  transform: scale(1.07);
+}
+
+/* Dark Glass Popover (Filters / Taste) */
+.tinder-popover {
+  position: relative;
+  z-index: 12;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(26, 27, 36, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.tinder-popover-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tinder-popover-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.5);
+  min-width: 66px;
+}
+
+.tinder-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tinder-filter-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 130ms ease;
+}
+
+.tinder-filter-chip:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.tinder-filter-chip.active {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0d0e13;
+  font-weight: 600;
+}
+
+.tinder-taste-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.tinder-taste-pill.positive {
+  background: rgba(33, 208, 124, 0.18);
+  border: 1px solid rgba(33, 208, 124, 0.45);
+  color: #6ee7b7;
+}
+
+.tinder-taste-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.tinder-muted {
+  margin: 0;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.5;
+}
+
+.tinder-error {
+  position: relative;
+  z-index: 10;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(253, 58, 115, 0.16);
+  border: 1px solid rgba(253, 58, 115, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+}
+
+/* Hero Card Stage */
+.tinder-stage-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tinder-deck-stack,
+.tinder-card-skeleton {
+  position: relative;
+  width: min(400px, 100%);
+  height: min(585px, 66vh);
+  min-height: 440px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.tinder-card-skeleton {
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 0.88rem;
+}
+
+.tinder-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #14151c;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+  will-change: transform, opacity;
+  cursor: grab;
+  -webkit-touch-callout: none;
+}
+
+.tinder-card.is-dragging {
+  transition: none;
+  cursor: grabbing;
+}
+
+.tinder-card.is-under {
+  pointer-events: none;
+  transition: transform 140ms ease-out, opacity 140ms ease-out;
+}
+
+.tinder-card.is-previewing {
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.68), 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+.tinder-card-top {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.tinder-card-top-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tinder-match-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.88);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.tinder-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(13, 14, 19, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.72rem;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+}
+
+.tinder-tag-pill.theaters {
+  background: rgba(253, 58, 115, 0.88);
+  border-color: transparent;
+}
+
+.tinder-hold-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0d0e13;
+  font-size: 0.71rem;
+  font-weight: 700;
+}
+
+/* Neon Glowing Tinder Stamps */
+.tinder-stamp {
+  position: absolute;
+  padding: 6px 16px;
+  border-radius: 10px;
+  font-size: 1.7rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  z-index: 6;
+  pointer-events: none;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.stamp-watch {
+  top: 52px;
+  left: 20px;
+  color: #21d07c;
+  border: 4px solid #21d07c;
+  background: rgba(0, 0, 0, 0.3);
+  transform: rotate(-16deg);
+  box-shadow: 0 0 24px rgba(33, 208, 124, 0.35);
+}
+
+.stamp-pass {
+  top: 52px;
+  right: 20px;
+  color: #fd3a73;
+  border: 4px solid #fd3a73;
+  background: rgba(0, 0, 0, 0.3);
+  transform: rotate(16deg);
+  box-shadow: 0 0 24px rgba(253, 58, 115, 0.35);
+}
+
+.stamp-loved {
+  bottom: 165px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-4deg);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #38bdf8;
+  border: 4px solid #38bdf8;
+  background: rgba(0, 0, 0, 0.42);
+  font-size: 1.35rem;
+  white-space: nowrap;
+  box-shadow: 0 0 28px rgba(42, 169, 255, 0.45);
+}
+
+/* Bottom Tinder Vignette */
+.tinder-card-vignette {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 96px 18px 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(8, 9, 13, 0.56) 36%,
+    rgba(8, 9, 13, 0.88) 72%,
+    rgba(8, 9, 13, 0.97) 100%
+  );
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  z-index: 4;
+  pointer-events: none;
+  transition: padding 180ms ease;
+}
+
+.tinder-card-vignette.is-preview {
+  padding: 44px 18px 14px;
+}
+
+.tinder-title-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tinder-title-block {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tinder-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.tinder-year {
+  font-size: 1.25rem;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.tinder-subline {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.tinder-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tinder-score-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.tinder-score-dot.critics {
+  background: #ff4d4f;
+}
+
+.tinder-score-dot.audience {
+  background: #fbbf24;
+}
+
+.tinder-score.rotten .tinder-score-dot {
+  background: #9ca3af;
+}
+
+.tinder-mpaa {
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 4px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.tinder-runtime {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* Tinder White Up-Arrow Bio Button */
+.tinder-info-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: #ffffff;
+  color: #0d0e13;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 140ms ease;
+}
+
+.tinder-info-circle:hover {
+  transform: scale(1.1);
+}
+
+.tinder-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tinder-genre-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(4px);
+}
+
+.tinder-reason {
+  margin: 0;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+/* Iconic 5-Button Floating Tinder Action Dock */
+.tinder-dock {
+  margin-top: 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+}
+
+.tinder-dock-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.dock-btn {
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dock-btn:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.06);
+}
+
+.dock-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.dock-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.dock-sm {
+  width: 46px;
+  height: 46px;
+  margin-top: 9px;
+}
+
+.dock-md {
+  width: 54px;
+  height: 54px;
+  margin-top: 5px;
+}
+
+.dock-lg {
+  width: 64px;
+  height: 64px;
+}
+
+.dock-rewind {
+  color: #f5b731;
+  border-color: rgba(245, 183, 49, 0.35);
+}
+.dock-rewind:hover:not(:disabled) {
+  background: rgba(245, 183, 49, 0.16);
+  border-color: #f5b731;
+}
+
+.dock-nope {
+  color: #fd3a73;
+  border-color: rgba(253, 58, 115, 0.45);
+}
+.dock-nope:hover,
+.dock-nope.is-hot {
+  background: #fd3a73;
+  color: #ffffff;
+  border-color: #fd3a73;
+  box-shadow: 0 12px 30px rgba(253, 58, 115, 0.5);
+  transform: scale(1.1);
+}
+
+.dock-loved {
+  color: #2aa9ff;
+  border-color: rgba(42, 169, 255, 0.45);
+}
+.dock-loved:hover,
+.dock-loved.is-hot {
+  background: #2aa9ff;
+  color: #ffffff;
+  border-color: #2aa9ff;
+  box-shadow: 0 12px 30px rgba(42, 169, 255, 0.5);
+  transform: scale(1.1);
+}
+
+.dock-watch {
+  color: #21d07c;
+  border-color: rgba(33, 208, 124, 0.45);
+}
+.dock-watch:hover,
+.dock-watch.is-hot {
+  background: #21d07c;
+  color: #ffffff;
+  border-color: #21d07c;
+  box-shadow: 0 12px 30px rgba(33, 208, 124, 0.5);
+  transform: scale(1.1);
+}
+
+.dock-meh {
+  color: #c084fc;
+  border-color: rgba(192, 132, 252, 0.35);
+}
+.dock-meh:hover {
+  background: rgba(192, 132, 252, 0.18);
+  border-color: #c084fc;
+}
+
+.dock-label {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.52);
+  white-space: nowrap;
+}
+
+.dock-label.nope {
+  color: rgba(253, 58, 115, 0.85);
+}
+.dock-label.loved {
+  color: rgba(56, 189, 248, 0.9);
+}
+.dock-label.watch {
+  color: rgba(33, 208, 124, 0.9);
+}
+
+.tinder-gesture-tip {
+  margin: 12px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.tinder-gesture-tip .sep {
+  opacity: 0.35;
+}
+
+.tinder-empty {
+  padding: 72px 20px;
+  text-align: center;
+  max-width: 360px;
+}
+
+.tinder-empty h2 {
+  margin: 0 0 8px;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.tinder-empty p {
+  margin: 0 0 20px;
+  font-size: 0.88rem;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.tinder-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 22px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #fd267a 0%, #ff6036 100%);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(253, 38, 122, 0.38);
+  transition: transform 140ms ease;
+}
+
+.tinder-cta-btn:hover {
+  transform: translateY(-1px);
+}
+
+.tinder-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Full-Stage Tinder "IT'S A MATCH!" Celebration */
+.match-celebration {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: radial-gradient(circle at 50% 35%, rgba(253, 38, 122, 0.28), rgba(11, 12, 16, 0.96) 70%);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: matchPop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes matchPop {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.match-celebration-inner {
+  max-width: 340px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.match-celebration-eyebrow {
+  font-size: 2rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #21d07c 0%, #38bdf8 50%, #fd3a73 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.match-celebration-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.match-celebration-visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.match-celebration-poster {
+  width: 144px;
+  height: 214px;
+  object-fit: cover;
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+}
+
+.match-celebration-avatars {
+  display: flex;
+  align-items: center;
+  margin-top: -18px;
+}
+
+.match-big-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid #0d0e13;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: -8px;
+}
+
+.match-big-avatar:first-child {
+  margin-left: 0;
+}
+
+.match-celebration-title {
+  margin: 2px 0 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.match-celebration-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .tinder-shell {
+    margin-left: -16px;
+    margin-right: -16px;
+    border-radius: 22px 22px 0 0;
+    padding: 14px 14px 20px;
+  }
+
+  .tinder-deck-stack,
+  .tinder-card-skeleton {
+    height: min(560px, 64vh);
+    min-height: 410px;
+  }
+
+  .tinder-dock {
+    gap: 10px;
+  }
+
+  .dock-lg {
+    width: 60px;
+    height: 60px;
+  }
+
+  .dock-md {
+    width: 50px;
+    height: 50px;
+  }
+
+  .dock-sm {
+    width: 42px;
+    height: 42px;
+  }
+
+  .hide-xs {
+    display: none;
+  }
+}

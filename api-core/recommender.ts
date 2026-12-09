@@ -98,13 +98,19 @@ export function trainTasteModel(
   for (const s of swipes) {
     if (s.decision === 'like') model.likeCount++;
     else if (s.decision === 'dislike') model.dislikeCount++;
-    else if (s.decision === 'watched') model.watchedCount++;
+    else if (s.decision === 'loved' || s.decision === 'watched') model.watchedCount++;
 
     const movie = movieLookup.get(s.movieId);
     if (!movie) continue;
 
-    // Likes strongly reinforce (+1.0), dislikes penalize (-0.85), watched nudges lightly (+0.45)
-    const signal = s.decision === 'like' ? 1.0 : s.decision === 'dislike' ? -0.85 : 0.45;
+    // 'like' (want to watch) and 'loved' (seen & loved!) both strongly teach positive taste (+1.0),
+    // 'dislike' strongly penalizes (-0.9), and 'watched' (seen & meh) gently downweights (-0.3).
+    const signal =
+      s.decision === 'like' || s.decision === 'loved'
+        ? 1.0
+        : s.decision === 'dislike'
+          ? -0.9
+          : -0.3;
 
     const seenGenres = new Set<string>();
     for (const rawGenre of movie.genres) {
@@ -129,7 +135,7 @@ export function trainTasteModel(
     const rb = getRuntimeBucket(movie.runtimeMinutes);
     if (rb) addWeight(model.runtimeBuckets, rb, signal);
 
-    if (s.decision === 'like') {
+    if (s.decision === 'like' || s.decision === 'loved') {
       if (movie.criticsScore !== null) {
         model.criticsLikedSum += movie.criticsScore;
         model.criticsLikedCount++;

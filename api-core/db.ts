@@ -65,7 +65,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS swipes (
     profile_id TEXT NOT NULL,
     movie_id TEXT NOT NULL,
-    decision TEXT NOT NULL CHECK (decision IN ('like', 'dislike', 'watched')),
+    decision TEXT NOT NULL CHECK (decision IN ('like', 'dislike', 'loved', 'watched')),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (profile_id, movie_id)

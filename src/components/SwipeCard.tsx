@@ -1,21 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import { Info, Loader2, Play, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { ArrowUp, Loader2, Play, Sparkles, Star, Volume2, VolumeX } from 'lucide-react';
 import type { SwipeMovie, TrailerResolution } from '../types';
 import { AvailabilityBadges } from './AvailabilityBadges';
 
+export type SwipeDirection = 'left' | 'right' | 'up' | 'down';
+
+export interface DragFeedback {
+  dx: number;
+  dy: number;
+  progress: number; // 0..1 overall drag intensity
+  intent: SwipeDirection | null;
+}
+
 interface SwipeCardProps {
   movie: SwipeMovie;
-  isTop: boolean;
+  stackIndex: number; // 0 = top, 1 = next, 2 = third
+  underProgress?: number; // 0..1 from top card's live drag so card 1 scales up smoothly!
   trailer?: TrailerResolution | null;
   trailerLoading?: boolean;
-  onSwipe: (direction: 'left' | 'right') => void;
+  onSwipe: (direction: SwipeDirection) => void;
+  onDragChange?: (feedback: DragFeedback) => void;
   onOpenInfo: (movie: SwipeMovie) => void;
   onRequestTrailer: (movie: SwipeMovie) => void;
-  externalTrigger?: 'left' | 'right' | null;
+  externalTrigger?: SwipeDirection | null;
   showHoldHint?: boolean;
 }
 
-const SWIPE_THRESHOLD = 95;
+const HORIZONTAL_THRESHOLD = 95;
+const UP_THRESHOLD = 95;
 const HOLD_DELAY_MS = 230;
 const MOVE_CANCEL_HOLD_PX = 14;
 
@@ -28,17 +40,20 @@ function formatRuntime(mins: number | null): string | null {
 
 export function SwipeCard({
   movie,
-  isTop,
+  stackIndex,
+  underProgress = 0,
   trailer,
   trailerLoading = false,
   onSwipe,
+  onDragChange,
   onOpenInfo,
   onRequestTrailer,
   externalTrigger = null,
   showHoldHint = false,
 }: SwipeCardProps) {
+  const isTop = stackIndex === 0;
   const [drag, setDrag] = useState({ x: 0, y: 0, active: false });
-  const [flyOut, setFlyOut] = useState<'left' | 'right' | null>(null);
+  const [flyOut, setFlyOut] = useState<SwipeDirection | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [muted, setMuted] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
@@ -50,19 +65,21 @@ export function SwipeCard({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mutedBtnClickRef = useRef(false);
 
-  // Sync external button/keyboard swipe triggers
+  // Trigger fly-out when action dock button or keyboard shortcut is pressed
   useEffect(() => {
     if (!isTop || !externalTrigger || flyOut) return;
     setPreviewing(false);
     previewingRef.current = false;
     setFlyOut(externalTrigger);
+    onDragChange?.({ dx: 0, dy: 0, progress: 1, intent: externalTrigger });
     const t = window.setTimeout(() => {
+      onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
       onSwipe(externalTrigger);
-    }, 220);
+    }, 240);
     return () => window.clearTimeout(t);
-  }, [externalTrigger, isTop, flyOut, onSwipe]);
+  }, [externalTrigger, isTop, flyOut, onSwipe, onDragChange]);
 
-  // Cleanup timer on unmount or movie change
+  // Reset state whenever movie changes
   useEffect(() => {
     setDrag({ x: 0, y: 0, active: false });
     setFlyOut(null);
@@ -78,7 +95,7 @@ export function SwipeCard({
     };
   }, [movie.id]);
 
-  // Desktop Spacebar hold-to-preview support on top card
+  // Desktop Spacebar hold-to-preview
   useEffect(() => {
     if (!isTop) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -106,7 +123,6 @@ export function SwipeCard({
     };
   }, [isTop, movie, onRequestTrailer]);
 
-  // Drive HTML5 <video> play/pause cleanly on preview state changes
   const videoUrl = trailer?.trailerUrl || movie.trailerUrl || null;
   const youtubeId = trailer?.youtubeId || movie.youtubeId || null;
 
@@ -118,7 +134,6 @@ export function SwipeCard({
       const playPromise = vid.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          // If browser blocks unmuted playback, gracefully fall back to muted so video still plays!
           vid.muted = true;
           setMuted(true);
           vid.play().catch(() => {});
@@ -144,9 +159,17 @@ export function SwipeCard({
     }
   };
 
+  const computeIntent = (dx: number, dy: number): SwipeDirection | null => {
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    if (dy < -24 && absY > absX * 1.15) return 'up';
+    if (dx > 18 && absX >= absY * 0.85) return 'right';
+    if (dx < -18 && absX >= absY * 0.85) return 'left';
+    return null;
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isTop || flyOut) return;
-    // Don't start swipe/hold if user tapped an interactive button inside the card
     if ((e.target as HTMLElement).closest('button, a')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
@@ -161,6 +184,7 @@ export function SwipeCard({
       previewingRef.current = true;
       setPreviewing(true);
       setDrag({ x: 0, y: 0, active: false });
+      onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
     }, HOLD_DELAY_MS);
   };
 
@@ -169,17 +193,19 @@ export function SwipeCard({
     const dx = e.clientX - startRef.current.x;
     const dy = e.clientY - startRef.current.y;
 
-    // If user moves past small threshold before hold fires, cancel hold and swipe smoothly!
     if (!previewingRef.current && Math.hypot(dx, dy) > MOVE_CANCEL_HOLD_PX) {
       clearHoldTimer();
     }
 
-    if (previewingRef.current) {
-      // While holding for preview, keep card steady in portrait mode
-      return;
-    }
+    if (previewingRef.current) return;
 
-    setDrag({ x: dx, y: dy * 0.25, active: true });
+    // Allow generous upward drag for "Seen & Loved" (Super Like style) and full left/right drag
+    const dampedY = dy < 0 ? dy * 0.85 : dy * 0.25;
+    setDrag({ x: dx, y: dampedY, active: true });
+
+    const intent = computeIntent(dx, dampedY);
+    const dist = intent === 'up' ? Math.abs(dampedY) / UP_THRESHOLD : Math.abs(dx) / HORIZONTAL_THRESHOLD;
+    onDragChange?.({ dx, dy: dampedY, progress: Math.min(1, dist), intent });
   };
 
   const finishGesture = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -200,45 +226,111 @@ export function SwipeCard({
     const dx = e.clientX - started.x;
     const dy = e.clientY - started.y;
     const elapsed = Math.max(1, Date.now() - started.time);
-    const velocity = Math.abs(dx) / elapsed;
+    const velocityX = Math.abs(dx) / elapsed;
+    const velocityY = Math.abs(dy) / elapsed;
 
-    // Quick tap without movement opens full details sheet
+    // Quick tap opens details
     if (Math.hypot(dx, dy) < 10 && elapsed < 220 && !mutedBtnClickRef.current) {
       setDrag({ x: 0, y: 0, active: false });
+      onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
       onOpenInfo(movie);
       return;
     }
 
-    if (Math.abs(dx) > SWIPE_THRESHOLD || (Math.abs(dx) > 48 && velocity > 0.45)) {
-      const dir: 'left' | 'right' = dx > 0 ? 'right' : 'left';
-      setFlyOut(dir);
-      setDrag({ x: 0, y: 0, active: false });
-      window.setTimeout(() => onSwipe(dir), 210);
-    } else {
-      setDrag({ x: 0, y: 0, active: false });
+    // Check upward swipe -> Seen & Loved!
+    if (dy < -UP_THRESHOLD && Math.abs(dy) > Math.abs(dx) * 1.15) {
+      triggerFly('up');
+      return;
     }
+    if (dy < -54 && velocityY > 0.48 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+      triggerFly('up');
+      return;
+    }
+
+    // Check left/right swipe -> Nope / Watch!
+    if (Math.abs(dx) > HORIZONTAL_THRESHOLD || (Math.abs(dx) > 48 && velocityX > 0.45)) {
+      triggerFly(dx > 0 ? 'right' : 'left');
+      return;
+    }
+
+    // Snap back with spring
+    setDrag({ x: 0, y: 0, active: false });
+    onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
   };
 
-  const likeOpacity = isTop ? Math.min(1, Math.max(0, (drag.x - 18) / 80)) : 0;
-  const nopeOpacity = isTop ? Math.min(1, Math.max(0, (-drag.x - 18) / 80)) : 0;
+  const triggerFly = (dir: SwipeDirection) => {
+    setFlyOut(dir);
+    setDrag({ x: 0, y: 0, active: false });
+    onDragChange?.({ dx: 0, dy: 0, progress: 1, intent: dir });
+    window.setTimeout(() => {
+      onDragChange?.({ dx: 0, dy: 0, progress: 0, intent: null });
+      onSwipe(dir);
+    }, 230);
+  };
 
-  let transform = 'scale(0.955) translateY(12px)';
-  let opacity = 0.88;
+  // Compute live stamp opacities
+  const intent = computeIntent(drag.x, drag.y);
+  const watchOpacity = isTop
+    ? flyOut === 'right'
+      ? 1
+      : intent === 'right'
+        ? Math.min(1, Math.max(0, (drag.x - 20) / 75))
+        : 0
+    : 0;
+  const nopeOpacity = isTop
+    ? flyOut === 'left'
+      ? 1
+      : intent === 'left'
+        ? Math.min(1, Math.max(0, (-drag.x - 20) / 75))
+        : 0
+    : 0;
+  const lovedOpacity = isTop
+    ? flyOut === 'up'
+      ? 1
+      : intent === 'up'
+        ? Math.min(1, Math.max(0, (-drag.y - 24) / 75))
+        : 0
+    : 0;
+
+  // Real Tinder 3-card depth physics!
+  let transform: string;
+  let opacity: number;
+  let zIndex: number;
+
   if (isTop) {
+    zIndex = 3;
     if (flyOut === 'right') {
-      transform = 'translate3d(135%, -24px, 0) rotate(18deg)';
+      transform = 'translate3d(145%, -18px, 0) rotate(22deg)';
       opacity = 0;
     } else if (flyOut === 'left') {
-      transform = 'translate3d(-135%, -24px, 0) rotate(-18deg)';
+      transform = 'translate3d(-145%, -18px, 0) rotate(-22deg)';
+      opacity = 0;
+    } else if (flyOut === 'up') {
+      transform = 'translate3d(0, -145%, 0) scale(0.92)';
+      opacity = 0;
+    } else if (flyOut === 'down') {
+      transform = 'translate3d(0, 120%, 0) scale(0.88)';
       opacity = 0;
     } else if (previewing) {
       transform = 'scale(1.015)';
       opacity = 1;
     } else {
-      const rot = drag.x / 22;
+      const rot = drag.x / 18;
       transform = `translate3d(${drag.x}px, ${drag.y}px, 0) rotate(${rot}deg)`;
       opacity = 1;
     }
+  } else if (stackIndex === 1) {
+    zIndex = 2;
+    const scale = 0.945 + underProgress * 0.055;
+    const ty = 14 - underProgress * 14;
+    transform = `scale(${scale.toFixed(4)}) translateY(${ty.toFixed(1)}px)`;
+    opacity = 0.72 + underProgress * 0.28;
+  } else {
+    zIndex = 1;
+    const scale = 0.89 + underProgress * 0.055;
+    const ty = 26 - underProgress * 12;
+    transform = `scale(${scale.toFixed(4)}) translateY(${ty.toFixed(1)}px)`;
+    opacity = 0.42 + underProgress * 0.3;
   }
 
   const runtimeLabel = formatRuntime(movie.runtimeMinutes ?? trailer?.runtimeMinutes ?? null);
@@ -261,18 +353,17 @@ export function SwipeCard({
 
   return (
     <div
-      className={`swipe-card ${isTop ? 'is-top' : 'is-under'} ${drag.active ? 'is-dragging' : ''} ${previewing ? 'is-previewing' : ''}`}
-      style={{ transform, opacity }}
+      className={`tinder-card ${isTop ? 'is-top' : 'is-under'} ${drag.active ? 'is-dragging' : ''} ${previewing ? 'is-previewing' : ''}`}
+      style={{ transform, opacity, zIndex }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishGesture}
       onPointerCancel={finishGesture}
       onContextMenu={(e) => {
-        // Prevent mobile long-press context menu from interrupting press-and-hold preview!
         if (isTop) e.preventDefault();
       }}
     >
-      {/* Portrait Poster Base */}
+      {/* Full-Bleed Portrait Poster / Video */}
       <div className="swipe-card-media">
         {poster ? (
           <img
@@ -287,7 +378,7 @@ export function SwipeCard({
           </div>
         )}
 
-        {/* Portrait Trailer Preview Video (stays strictly portrait with object-fit: cover) */}
+        {/* Portrait Trailer Video */}
         {isTop && videoUrl && (
           <video
             ref={videoRef}
@@ -305,7 +396,7 @@ export function SwipeCard({
           />
         )}
 
-        {/* Portrait-cropped YouTube fallback when TMDB YouTube ID is used */}
+        {/* Portrait-Cropped YouTube Fallback */}
         {isTop && previewing && !videoUrl && youtubeId && (
           <div className="swipe-card-yt-wrap" aria-label="Trailer preview">
             <iframe
@@ -317,7 +408,7 @@ export function SwipeCard({
           </div>
         )}
 
-        {/* Fallback Rich Preview Overlay if movie has no video trailer */}
+        {/* Rich Text Preview Fallback if no video */}
         {isTop && previewing && !videoUrl && !youtubeId && !trailerLoading && (
           <div className="swipe-card-text-preview">
             <div className="preview-fallback-badge">Quick Preview</div>
@@ -330,14 +421,11 @@ export function SwipeCard({
         )}
       </div>
 
-      {/* Preview Progress Bar & Controls */}
+      {/* Preview Story Bar & Audio Toggle */}
       {isTop && previewing && (
         <div className="preview-hud">
           <div className="preview-progress-track">
-            <div
-              className="preview-progress-fill"
-              style={{ width: `${videoUrl ? videoProgress : 100}%` }}
-            />
+            <div className="preview-progress-fill" style={{ width: `${videoUrl ? videoProgress : 100}%` }} />
           </div>
           <div className="preview-hud-row">
             <span className="preview-pill">
@@ -374,108 +462,103 @@ export function SwipeCard({
         </div>
       )}
 
-      {/* Top Badges (hidden while actively watching preview so poster video stays clean) */}
+      {/* Minimal Top Pill (clean Tinder look) */}
       {!previewing && (
-        <div className="swipe-card-top">
-          <div className="swipe-card-top-left">
+        <div className="tinder-card-top">
+          <div className="tinder-card-top-pills">
             {movie.matchScore ? (
-              <span className="match-pill">
+              <span className="tinder-match-badge">
                 <Sparkles size={11} />
-                <span>{movie.matchScore}% match</span>
+                <span>{movie.matchScore}% Match</span>
               </span>
-            ) : movie.sources.includes('classic') && !movie.availability.inTheaters ? (
-              <span className="era-pill">All-Time Great</span>
             ) : movie.availability.inTheaters ? (
-              <span className="era-pill theater-pill">Now Playing</span>
+              <span className="tinder-tag-pill theaters">Now Playing</span>
+            ) : movie.sources.includes('classic') ? (
+              <span className="tinder-tag-pill">All-Time Great</span>
             ) : null}
 
             {showHoldHint && isTop && (
-              <span className="hold-hint-pill">
-                <Play size={10} fill="currentColor" />
-                <span>Hold for preview</span>
+              <span className="tinder-hold-pill">
+                <Play size={9} fill="currentColor" />
+                <span>Hold for trailer</span>
               </span>
             )}
           </div>
-
-          <button
-            type="button"
-            className="card-info-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenInfo(movie);
-            }}
-            aria-label={`Details for ${movie.title}`}
-            title="View synopsis, cast & where to watch"
-          >
-            <Info size={15} />
-          </button>
         </div>
       )}
 
-      {/* Swipe Stamps */}
-      {likeOpacity > 0.04 && (
-        <div className="swipe-stamp stamp-like" style={{ opacity: likeOpacity }}>
+      {/* Iconic Neon Tinder Stamps */}
+      {watchOpacity > 0.04 && (
+        <div className="tinder-stamp stamp-watch" style={{ opacity: watchOpacity }}>
           WATCH
         </div>
       )}
       {nopeOpacity > 0.04 && (
-        <div className="swipe-stamp stamp-nope" style={{ opacity: nopeOpacity }}>
-          PASS
+        <div className="tinder-stamp stamp-pass" style={{ opacity: nopeOpacity }}>
+          NOPE
+        </div>
+      )}
+      {lovedOpacity > 0.04 && (
+        <div className="tinder-stamp stamp-loved" style={{ opacity: lovedOpacity }}>
+          <Star size={18} fill="currentColor" />
+          <span>LOVED IT</span>
         </div>
       )}
 
-      {/* Bottom Scrim & Metadata */}
-      <div className={`swipe-card-scrim ${previewing ? 'compact-preview' : ''}`}>
-        <div className="swipe-card-title-row">
-          <h2 className="swipe-card-title">{movie.title}</h2>
-          <div className="swipe-card-scores">
-            {movie.criticsScore !== null && (
-              <span
-                className={`card-rt-badge ${movie.criticsScore >= 60 ? 'fresh' : 'rotten'}`}
-                title="Rotten Tomatoes Tomatometer"
-              >
-                <span className="card-rt-dot" />
-                {movie.criticsScore}%
-              </span>
-            )}
-            {movie.audienceScore !== null && (
-              <span
-                className={`card-rt-badge audience ${movie.audienceScore >= 60 ? 'fresh' : 'rotten'}`}
-                title="Rotten Tomatoes Audience Score"
-              >
-                <span className="card-rt-dot" />
-                {movie.audienceScore}%
-              </span>
-            )}
-          </div>
-        </div>
+      {/* Bottom Tinder Profile Vignette */}
+      <div className={`tinder-card-vignette ${previewing ? 'is-preview' : ''}`}>
+        <div className="tinder-title-bar">
+          <div className="tinder-title-block">
+            <h2 className="tinder-title">
+              <span>{movie.title}</span>
+              {movie.releaseYear && <span className="tinder-year">{movie.releaseYear}</span>}
+            </h2>
 
-        <div className="swipe-card-meta">
-          {movie.releaseYear && <span>{movie.releaseYear}</span>}
-          {ratingLabel && (
-            <>
-              <span className="dot">·</span>
-              <span className="card-mpaa">{ratingLabel}</span>
-            </>
-          )}
-          {runtimeLabel && (
-            <>
-              <span className="dot">·</span>
-              <span>{runtimeLabel}</span>
-            </>
-          )}
-          {movie.genres.length > 0 && (
-            <>
-              <span className="dot">·</span>
-              <span>{movie.genres.slice(0, 2).join(', ')}</span>
-            </>
+            <div className="tinder-subline">
+              {movie.criticsScore !== null && (
+                <span className={`tinder-score ${movie.criticsScore >= 60 ? 'fresh' : 'rotten'}`}>
+                  <span className="tinder-score-dot critics" />
+                  {movie.criticsScore}%
+                </span>
+              )}
+              {movie.audienceScore !== null && (
+                <span className={`tinder-score ${movie.audienceScore >= 60 ? 'fresh' : 'rotten'}`}>
+                  <span className="tinder-score-dot audience" />
+                  {movie.audienceScore}%
+                </span>
+              )}
+              {ratingLabel && <span className="tinder-mpaa">{ratingLabel}</span>}
+              {runtimeLabel && <span className="tinder-runtime">{runtimeLabel}</span>}
+            </div>
+          </div>
+
+          {!previewing && (
+            <button
+              type="button"
+              className="tinder-info-circle"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenInfo(movie);
+              }}
+              aria-label={`More about ${movie.title}`}
+              title="Synopsis, cast & where to watch"
+            >
+              <ArrowUp size={17} strokeWidth={2.5} />
+            </button>
           )}
         </div>
 
         {!previewing && (
           <>
-            <AvailabilityBadges availability={effectiveAvailability} compact onCard />
-            {movie.matchReason && <p className="swipe-card-reason">{movie.matchReason}</p>}
+            <div className="tinder-chips-row">
+              <AvailabilityBadges availability={effectiveAvailability} compact onCard />
+              {movie.genres.slice(0, 2).map((g) => (
+                <span key={g} className="tinder-genre-chip">
+                  {g}
+                </span>
+              ))}
+            </div>
+            {movie.matchReason && <p className="tinder-reason">{movie.matchReason}</p>}
           </>
         )}
       </div>

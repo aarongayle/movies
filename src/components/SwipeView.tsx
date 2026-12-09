@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Check,
+  EyeOff,
   Flame,
   Heart,
-  Info,
   Loader2,
   LogOut,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Star,
   User,
   Users,
   X,
@@ -27,16 +27,18 @@ import type {
   DeckSourceFilter,
   PartnerBadge,
   SwipeBootstrapResponse,
+  SwipeDecision,
   SwipeMatchesResponse,
   SwipeMovie,
   SwipeSubTab,
   TasteSummary,
   TrailerResolution,
 } from '../types';
+import { AvailabilityBadges } from './AvailabilityBadges';
 import { MatchesListView, SoloWatchListView } from './MatchAndSoloViews';
 import { MovieDetailModal } from './MovieDetailModal';
 import { PartnersSetup } from './PartnersSetup';
-import { SwipeCard } from './SwipeCard';
+import { SwipeCard, type DragFeedback, type SwipeDirection } from './SwipeCard';
 
 interface SwipeViewProps {
   zip: string;
@@ -65,6 +67,13 @@ function GoogleGlyph() {
   );
 }
 
+function directionToDecision(dir: SwipeDirection): SwipeDecision {
+  if (dir === 'right') return 'like';
+  if (dir === 'up') return 'loved';
+  if (dir === 'down') return 'watched';
+  return 'dislike';
+}
+
 export function SwipeView({ zip }: SwipeViewProps) {
   const [subTab, setSubTab] = useState<SwipeSubTab>('deck');
   const [bootstrap, setBootstrap] = useState<SwipeBootstrapResponse | null>(null);
@@ -81,15 +90,21 @@ export function SwipeView({ zip }: SwipeViewProps) {
   const [deckError, setDeckError] = useState<string | null>(null);
   const [taste, setTaste] = useState<TasteSummary | null>(null);
   const [showTastePanel, setShowTastePanel] = useState(false);
-  const [history, setHistory] = useState<Array<{ movie: SwipeMovie; decision: 'like' | 'dislike' }>>([]);
-  const [externalTrigger, setExternalTrigger] = useState<'left' | 'right' | null>(null);
+  const [history, setHistory] = useState<Array<{ movie: SwipeMovie; decision: SwipeDecision }>>([]);
+  const [externalTrigger, setExternalTrigger] = useState<SwipeDirection | null>(null);
+  const [dragFeedback, setDragFeedback] = useState<DragFeedback>({
+    dx: 0,
+    dy: 0,
+    progress: 0,
+    intent: null,
+  });
 
   // Matches & Solo state
   const [matchesData, setMatchesData] = useState<SwipeMatchesResponse | null>(null);
   const [matchesLoading, setMatchesLoading] = useState(false);
 
-  // Instant Match celebration toast
-  const [matchToast, setMatchToast] = useState<{ movie: SwipeMovie; partners: PartnerBadge[] } | null>(null);
+  // Full-stage Tinder Match Celebration overlay
+  const [matchOverlay, setMatchOverlay] = useState<{ movie: SwipeMovie; partners: PartnerBadge[] } | null>(null);
 
   // Trailer & detail cache (preloads top 2 cards for instant press-and-hold!)
   const [trailers, setTrailers] = useState<Record<string, TrailerResolution>>({});
@@ -179,19 +194,19 @@ export function SwipeView({ zip }: SwipeViewProps) {
       });
   }, []);
 
-  // Preload top 2 cards for instant press-and-hold preview
   useEffect(() => {
     if (subTab !== 'deck') return;
     deck.slice(0, 2).forEach((m) => ensureTrailer(m));
   }, [deck, subTab, ensureTrailer]);
 
   const handleSwipeComplete = useCallback(
-    async (direction: 'left' | 'right') => {
+    async (direction: SwipeDirection) => {
       const top = deck[0];
       if (!top) return;
 
-      const decision: 'like' | 'dislike' = direction === 'right' ? 'like' : 'dislike';
+      const decision = directionToDecision(direction);
       setExternalTrigger(null);
+      setDragFeedback({ dx: 0, dy: 0, progress: 0, intent: null });
       setDeck((prev) => prev.slice(1));
       setHistory((prev) => [{ movie: top, decision }, ...prev].slice(0, 25));
 
@@ -228,10 +243,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
         });
 
         if (res.instantMatches && res.instantMatches.length > 0) {
-          setMatchToast({ movie: snapshotMovie, partners: res.instantMatches });
-          window.setTimeout(() => {
-            setMatchToast((cur) => (cur?.movie.id === snapshotMovie.id ? null : cur));
-          }, 5500);
+          setMatchOverlay({ movie: snapshotMovie, partners: res.instantMatches });
         }
 
         loadMatches();
@@ -258,17 +270,18 @@ export function SwipeView({ zip }: SwipeViewProps) {
     }
   }, [history, loadMatches]);
 
-  const handleMarkWatched = useCallback(
-    async (movie: SwipeMovie) => {
+  const handleMarkWatchedFromList = useCallback(
+    async (movie: SwipeMovie, decision: SwipeDecision = 'watched') => {
       setDeck((prev) => prev.filter((m) => m.id !== movie.id));
-      await submitSwipeVote({ movieId: movie.id, decision: 'watched', movie });
+      await submitSwipeVote({ movieId: movie.id, decision, movie });
       loadMatches();
     },
     [loadMatches]
   );
 
+  // Keyboard shortcuts on desktop when on Swipe deck
   useEffect(() => {
-    if (subTab !== 'deck' || detailMovie || !deck[0]) return;
+    if (subTab !== 'deck' || detailMovie || matchOverlay || !deck[0]) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -278,6 +291,12 @@ export function SwipeView({ zip }: SwipeViewProps) {
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         setExternalTrigger('right');
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setExternalTrigger('up');
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setExternalTrigger('down');
       } else if ((e.key === 'z' || e.key === 'Z') && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         handleUndo();
@@ -290,7 +309,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [subTab, detailMovie, deck, handleUndo, ensureTrailer]);
+  }, [subTab, detailMovie, matchOverlay, deck, handleUndo, ensureTrailer]);
 
   const openModal = (movie: SwipeMovie, autoPlay = false) => {
     ensureTrailer(movie);
@@ -300,9 +319,11 @@ export function SwipeView({ zip }: SwipeViewProps) {
 
   if (bootLoading) {
     return (
-      <div className="swipe-loading-box">
-        <Loader2 size={20} className="spin" />
-        <span>Loading Movie Tinder…</span>
+      <div className="tinder-shell">
+        <div className="tinder-loading-box">
+          <Loader2 size={22} className="spin" />
+          <span>Loading Movie Tinder…</span>
+        </div>
       </div>
     );
   }
@@ -318,275 +339,262 @@ export function SwipeView({ zip }: SwipeViewProps) {
     );
   }
 
-  // Require Google federated login before swiping or accessing saved matches
+  // Google federated sign-in gate (sleek dark Tinder welcome card)
   if (!bootstrap?.authenticated || !currentProfile) {
     const loginHref = bootstrap?.loginUrl || '/auth/login?next=%2F%3Ftab%3Dswipe';
     return (
-      <section className="onboarding-card">
-        <div className="onboarding-badge">
-          <Sparkles size={13} />
-          <span>Movie Tinder</span>
-        </div>
-        <h2 className="onboarding-title">Sign in with Google to start swiping.</h2>
-        <p className="onboarding-sub">
-          Your swipes, learned taste profile, watch-partner matches, and solo watchlist are saved privately to your
-          Google account across all your devices.
-        </p>
+      <div className="tinder-shell">
+        <section className="tinder-signin-card">
+          <div className="tinder-flame-badge">
+            <Flame size={22} fill="currentColor" />
+          </div>
+          <h2 className="tinder-signin-title">Movie Tinder</h2>
+          <p className="tinder-signin-sub">
+            Sign in with Google to swipe movies, match with your watch partners, and build your personal taste profile
+            across new releases and all-time greats.
+          </p>
 
-        <a href={loginHref} className="google-signin-btn">
-          <GoogleGlyph />
-          <span>Continue with Google</span>
-        </a>
+          <a href={loginHref} className="google-signin-btn dark-card-btn">
+            <GoogleGlyph />
+            <span>Continue with Google</span>
+          </a>
 
-        <ul className="onboarding-features">
-          <li>Swipe left or right on new theater releases, streaming titles, and all-time greats</li>
-          <li>Press &amp; hold any movie poster to play a portrait trailer preview</li>
-          <li>Pair with any number of watch partners by Google email to see matches &amp; solo picks</li>
-        </ul>
-      </section>
+          <div className="tinder-legend-grid">
+            <div className="legend-pill watch">
+              <Heart size={13} fill="currentColor" />
+              <span>Swipe right to watch</span>
+            </div>
+            <div className="legend-pill loved">
+              <Star size={13} fill="currentColor" />
+              <span>Swipe up if seen &amp; loved</span>
+            </div>
+            <div className="legend-pill nope">
+              <X size={13} />
+              <span>Swipe left to skip</span>
+            </div>
+            <div className="legend-pill hold">
+              <Sparkles size={13} />
+              <span>Hold poster for trailer</span>
+            </div>
+          </div>
+        </section>
+      </div>
     );
   }
 
   const matchCount = matchesData?.matches.length ?? 0;
   const soloPassedCount = matchesData?.solo.filter((s) => s.dislikedBy.length > 0).length ?? 0;
+  const visibleStack = deck.slice(0, 3);
   const topMovie = deck[0] ?? null;
-  const nextMovie = deck[1] ?? null;
+  const hasActiveFilter = sourceFilter !== 'all' || availFilter !== 'all' || serviceFilter !== 'all';
+
+  // Ambient Tinder drag glow class
+  const glowClass =
+    dragFeedback.progress > 0.12 && dragFeedback.intent
+      ? `glow-${dragFeedback.intent}`
+      : '';
 
   return (
     <div className="swipe-root">
-      {/* Sub-navigation bar + Signed-in Google Account */}
-      <div className="swipe-subbar">
-        <div className="segmented" role="tablist" aria-label="Swipe sections">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'deck'}
-            className={`seg-btn ${subTab === 'deck' ? 'active' : ''}`}
-            onClick={() => setSubTab('deck')}
-          >
-            <Flame size={13} />
-            <span>Swipe</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'matches'}
-            className={`seg-btn ${subTab === 'matches' ? 'active' : ''}`}
-            onClick={() => {
-              setSubTab('matches');
-              loadMatches();
-            }}
-          >
-            <Heart size={13} />
-            <span>Matches</span>
-            {matchCount > 0 && <span className="subtab-count">{matchCount}</span>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'solo'}
-            className={`seg-btn ${subTab === 'solo' ? 'active' : ''}`}
-            onClick={() => {
-              setSubTab('solo');
-              loadMatches();
-            }}
-          >
-            <User size={13} />
-            <span>Solo Watch</span>
-            {soloPassedCount > 0 && <span className="subtab-count muted">{soloPassedCount}</span>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'partners'}
-            className={`seg-btn ${subTab === 'partners' ? 'active' : ''}`}
-            onClick={() => setSubTab('partners')}
-          >
-            <Users size={13} />
-            <span>Partners</span>
-            {bootstrap.partners.length > 0 && (
-              <span className="subtab-count muted">{bootstrap.partners.length}</span>
-            )}
-          </button>
-        </div>
-
-        <div className="swipe-profile-bar">
-          <button
-            type="button"
-            className="active-profile-pill clickable"
-            onClick={() => setSubTab('partners')}
-            title={`Signed in as ${currentProfile.email ?? currentProfile.name}`}
-          >
-            <span className="mini-dot" style={{ background: currentProfile.avatarColor }} />
-            <span>{currentProfile.name}</span>
-          </button>
-          {bootstrap.authMode === 'google' && (
-            <a
-              href={bootstrap.logoutUrl || '/auth/logout'}
-              className="btn-plain"
-              title={`Sign out (${currentProfile.email ?? ''})`}
-            >
-              <LogOut size={13} />
-              <span>Sign out</span>
-            </a>
-          )}
-        </div>
-      </div>
-
-      {/* Instant Match Celebration Banner */}
-      {matchToast && (
-        <div className="match-toast" role="status">
-          <div className="match-toast-icon">
-            <Heart size={18} fill="currentColor" />
-          </div>
-          <div className="match-toast-body">
-            <strong>
-              It’s a Match with {matchToast.partners.map((p) => p.name).join(' & ')}!
-            </strong>
-            <span>{matchToast.movie.title}</span>
-          </div>
-          <button
-            type="button"
-            className="btn-solid"
-            onClick={() => {
-              setMatchToast(null);
-              setSubTab('matches');
-            }}
-          >
-            View matches
-          </button>
-          <button
-            type="button"
-            className="toast-close"
-            onClick={() => setMatchToast(null)}
-            aria-label="Dismiss"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
-
-      {/* SUBTAB 1: SWIPE DECK */}
-      {subTab === 'deck' && (
-        <div className="deck-stage">
-          <div className="deck-toolbar">
-            <div className="segmented" role="group" aria-label="Movie pool">
-              {(
-                [
-                  ['all', 'All'],
-                  ['new', 'New Releases'],
-                  ['theaters', 'In Theaters'],
-                  ['classics', 'All-Time Greats'],
-                ] as Array<[DeckSourceFilter, string]>
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`seg-btn ${sourceFilter === val ? 'active' : ''}`}
-                  onClick={() => setSourceFilter(val)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="deck-toolbar-right">
+      {/* Dark Tinder-style Top Navigation Bar */}
+      {subTab === 'deck' ? (
+        <div className={`tinder-shell ${glowClass}`}>
+          <div className="tinder-topbar">
+            <div className="tinder-nav-pills" role="tablist" aria-label="Movie Tinder views">
               <button
                 type="button"
-                className={`btn-plain ${showTastePanel ? 'active-btn' : ''}`}
-                onClick={() => setShowTastePanel((v) => !v)}
+                role="tab"
+                aria-selected
+                className="tinder-nav-pill active"
+                onClick={() => setSubTab('deck')}
               >
-                <Sparkles size={13} />
-                <span>{taste?.ready ? 'Your Taste' : `Learning (${taste?.totalSwipes ?? 0}/4)`}</span>
+                <Flame size={14} fill="currentColor" />
+                <span>Swipe</span>
               </button>
               <button
                 type="button"
-                className={`btn-plain ${showFilters || availFilter !== 'all' || serviceFilter !== 'all' ? 'active-btn' : ''}`}
-                onClick={() => setShowFilters((v) => !v)}
+                role="tab"
+                className="tinder-nav-pill"
+                onClick={() => {
+                  setSubTab('matches');
+                  loadMatches();
+                }}
               >
-                <SlidersHorizontal size={13} />
-                <span>Availability</span>
+                <Heart size={13} />
+                <span>Matches</span>
+                {matchCount > 0 && <span className="tinder-badge-dot">{matchCount}</span>}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="tinder-nav-pill"
+                onClick={() => {
+                  setSubTab('solo');
+                  loadMatches();
+                }}
+              >
+                <User size={13} />
+                <span>Solo</span>
+                {soloPassedCount > 0 && <span className="tinder-badge-dot muted">{soloPassedCount}</span>}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="tinder-nav-pill"
+                onClick={() => setSubTab('partners')}
+              >
+                <Users size={13} />
+                <span>Partners</span>
+              </button>
+            </div>
+
+            <div className="tinder-topbar-actions">
+              <button
+                type="button"
+                className={`tinder-icon-pill ${showTastePanel ? 'active' : ''}`}
+                onClick={() => {
+                  setShowTastePanel((v) => !v);
+                  setShowFilters(false);
+                }}
+                title="Your learned taste profile"
+              >
+                <Sparkles size={14} />
+                <span className="hide-xs">{taste?.ready ? 'Taste' : `${taste?.totalSwipes ?? 0}/4`}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`tinder-icon-pill ${showFilters || hasActiveFilter ? 'active' : ''}`}
+                onClick={() => {
+                  setShowFilters((v) => !v);
+                  setShowTastePanel(false);
+                }}
+                title="Filter deck by release era or streaming service"
+              >
+                <SlidersHorizontal size={14} />
+                {hasActiveFilter && <span className="filter-dot" />}
+              </button>
+
+              <button
+                type="button"
+                className="tinder-avatar-btn"
+                style={{ background: currentProfile.avatarColor }}
+                onClick={() => setSubTab('partners')}
+                title={`Signed in as ${currentProfile.email ?? currentProfile.name}`}
+                aria-label="Account and watch partners"
+              >
+                {currentProfile.name.slice(0, 1).toUpperCase()}
               </button>
             </div>
           </div>
 
+          {/* Sleek Dark Glass Filter Popover */}
           {showFilters && (
-            <div className="deck-filter-drawer">
-              <div className="segmented" role="group" aria-label="Availability">
-                {(
-                  [
-                    ['all', 'Anywhere'],
-                    ['theaters', 'In Theaters'],
-                    ['free_streaming', 'Included Streaming'],
-                    ...(currentProfile.services.length > 0 ? ([['my_services', 'My Services']] as const) : []),
-                    ['paid_streaming', 'Paid / Rent'],
-                  ] as Array<[AvailabilityFilter, string]>
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    className={`seg-btn ${availFilter === val && serviceFilter === 'all' ? 'active' : ''}`}
-                    onClick={() => {
-                      setAvailFilter(val);
-                      setServiceFilter('all');
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
+            <div className="tinder-popover">
+              <div className="tinder-popover-row">
+                <span className="tinder-popover-label">Movies</span>
+                <div className="tinder-chip-group">
+                  {(
+                    [
+                      ['all', 'All'],
+                      ['new', 'New Releases'],
+                      ['theaters', 'In Theaters'],
+                      ['classics', 'All-Time Greats'],
+                    ] as Array<[DeckSourceFilter, string]>
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={`tinder-filter-chip ${sourceFilter === val ? 'active' : ''}`}
+                      onClick={() => setSourceFilter(val)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="theaters-strip">
-                <span className="theaters-label">Service:</span>
-                <button
-                  type="button"
-                  className={`theater-chip ${serviceFilter === 'all' ? 'selected' : ''}`}
-                  onClick={() => setServiceFilter('all')}
-                >
-                  Any
-                </button>
-                {AVAILABLE_STREAMING_SERVICES.map((svc) => (
+              <div className="tinder-popover-row">
+                <span className="tinder-popover-label">Watch on</span>
+                <div className="tinder-chip-group">
+                  {(
+                    [
+                      ['all', 'Anywhere'],
+                      ['theaters', 'In Theaters'],
+                      ['free_streaming', 'Included Streaming'],
+                      ...(currentProfile.services.length > 0 ? ([['my_services', 'My Services']] as const) : []),
+                      ['paid_streaming', 'Paid / Rent'],
+                    ] as Array<[AvailabilityFilter, string]>
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={`tinder-filter-chip ${availFilter === val && serviceFilter === 'all' ? 'active' : ''}`}
+                      onClick={() => {
+                        setAvailFilter(val);
+                        setServiceFilter('all');
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="tinder-popover-row">
+                <span className="tinder-popover-label">Service</span>
+                <div className="tinder-chip-group">
                   <button
-                    key={svc}
                     type="button"
-                    className={`theater-chip ${serviceFilter === svc ? 'selected' : ''}`}
-                    onClick={() => {
-                      const next = serviceFilter === svc ? 'all' : svc;
-                      setServiceFilter(next);
-                      if (next !== 'all') setAvailFilter('all');
-                    }}
+                    className={`tinder-filter-chip ${serviceFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setServiceFilter('all')}
                   >
-                    {svc}
+                    Any
                   </button>
-                ))}
+                  {AVAILABLE_STREAMING_SERVICES.map((svc) => (
+                    <button
+                      key={svc}
+                      type="button"
+                      className={`tinder-filter-chip ${serviceFilter === svc ? 'active' : ''}`}
+                      onClick={() => {
+                        const next = serviceFilter === svc ? 'all' : svc;
+                        setServiceFilter(next);
+                        if (next !== 'all') setAvailFilter('all');
+                      }}
+                    >
+                      {svc}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
 
+          {/* Sleek Dark Glass Learned Taste Popover */}
           {showTastePanel && taste && (
-            <div className="taste-drawer">
+            <div className="tinder-popover">
               {taste.ready ? (
-                <div className="taste-grid">
+                <div className="taste-grid dark">
                   <div>
-                    <div className="taste-label">Top Genres</div>
-                    <div className="taste-tags">
+                    <div className="tinder-popover-label">Top Genres</div>
+                    <div className="tinder-chip-group">
                       {taste.topGenres.length > 0 ? (
                         taste.topGenres.map((g) => (
-                          <span key={g.name} className="taste-chip positive">
+                          <span key={g.name} className="tinder-taste-pill positive">
                             {g.name}
                           </span>
                         ))
                       ) : (
-                        <span className="taste-muted">Swipe a few more to sharpen</span>
+                        <span className="tinder-muted">Swipe a few more to sharpen</span>
                       )}
                     </div>
                   </div>
                   {taste.topDirectors.length > 0 && (
                     <div>
-                      <div className="taste-label">Directors You Like</div>
-                      <div className="taste-tags">
+                      <div className="tinder-popover-label">Favorite Directors</div>
+                      <div className="tinder-chip-group">
                         {taste.topDirectors.map((d) => (
-                          <span key={d.name} className="taste-chip">
+                          <span key={d.name} className="tinder-taste-pill">
                             {d.name}
                           </span>
                         ))}
@@ -594,13 +602,9 @@ export function SwipeView({ zip }: SwipeViewProps) {
                     </div>
                   )}
                   <div>
-                    <div className="taste-label">Taste Profile</div>
-                    <div className="taste-meta">
-                      {taste.preferredEra && (
-                        <span>
-                          Era: <strong>{taste.preferredEra}</strong>
-                        </span>
-                      )}
+                    <div className="tinder-popover-label">Your Profile</div>
+                    <div className="tinder-taste-stats">
+                      {taste.preferredEra && <span>Era: <strong>{taste.preferredEra}</strong></span>}
                       <span>
                         Style:{' '}
                         <strong>
@@ -612,187 +616,340 @@ export function SwipeView({ zip }: SwipeViewProps) {
                         </strong>
                       </span>
                       <span>
-                        {taste.likeCount} likes · {taste.dislikeCount} passes
+                        {taste.likeCount} watchlist · {taste.watchedCount} seen · {taste.dislikeCount} nope
                       </span>
                     </div>
                   </div>
                 </div>
               ) : (
-                <p className="taste-muted">
-                  Swipe at least {Math.max(1, 4 - taste.totalSwipes)} more{' '}
-                  {4 - taste.totalSwipes === 1 ? 'movie' : 'movies'} — we’ll learn your favorite genres, directors,
-                  eras, and score profile across both new releases and all-time greats.
+                <p className="tinder-muted">
+                  Swipe {Math.max(1, 4 - taste.totalSwipes)} more{' '}
+                  {4 - taste.totalSwipes === 1 ? 'movie' : 'movies'} — tip: swipe <strong>up</strong> on movies
+                  you’ve already seen &amp; loved so we learn your taste without adding them to your watchlist.
                 </p>
               )}
             </div>
           )}
 
           {deckError && (
-            <div className="error-banner" role="alert">
+            <div className="tinder-error">
               <span>{deckError}</span>
-              <button type="button" className="btn-plain" onClick={loadDeck}>
+              <button type="button" className="tinder-filter-chip active" onClick={loadDeck}>
                 Retry
               </button>
             </div>
           )}
 
-          {deckLoading && deck.length === 0 ? (
-            <div className="deck-skeleton">
-              <Loader2 size={24} className="spin" />
-              <span>Building your personalized deck…</span>
-            </div>
-          ) : topMovie ? (
-            <>
-              <div className="swipe-stack">
-                {nextMovie && (
-                  <SwipeCard
-                    key={nextMovie.id}
-                    movie={nextMovie}
-                    isTop={false}
-                    trailer={trailers[nextMovie.id] ?? null}
-                    onSwipe={() => {}}
-                    onOpenInfo={(m) => openModal(m, false)}
-                    onRequestTrailer={ensureTrailer}
-                  />
-                )}
-                <SwipeCard
-                  key={topMovie.id}
-                  movie={topMovie}
-                  isTop
-                  trailer={trailers[topMovie.id] ?? null}
-                  trailerLoading={Boolean(loadingTrailers[topMovie.id])}
-                  onSwipe={handleSwipeComplete}
-                  onOpenInfo={(m) => openModal(m, false)}
-                  onRequestTrailer={ensureTrailer}
-                  externalTrigger={externalTrigger}
-                  showHoldHint={history.length < 3}
-                />
+          {/* Hero Portrait Card Stack */}
+          <div className="tinder-stage-body">
+            {deckLoading && deck.length === 0 ? (
+              <div className="tinder-card-skeleton">
+                <Loader2 size={26} className="spin" />
+                <span>Curating your deck…</span>
               </div>
+            ) : topMovie ? (
+              <>
+                <div className="tinder-deck-stack">
+                  {[...visibleStack].reverse().map((movie, revIdx) => {
+                    const stackIndex = visibleStack.length - 1 - revIdx;
+                    return (
+                      <SwipeCard
+                        key={movie.id}
+                        movie={movie}
+                        stackIndex={stackIndex}
+                        underProgress={stackIndex > 0 ? dragFeedback.progress : 0}
+                        trailer={trailers[movie.id] ?? null}
+                        trailerLoading={Boolean(loadingTrailers[movie.id])}
+                        onSwipe={handleSwipeComplete}
+                        onDragChange={stackIndex === 0 ? setDragFeedback : undefined}
+                        onOpenInfo={(m) => openModal(m, false)}
+                        onRequestTrailer={ensureTrailer}
+                        externalTrigger={stackIndex === 0 ? externalTrigger : null}
+                        showHoldHint={history.length < 3}
+                      />
+                    );
+                  })}
+                </div>
 
-              <div className="swipe-actions" aria-label="Swipe controls">
+                {/* Iconic 5-Button Floating Tinder Dock with Clear Labels */}
+                <div className="tinder-dock" aria-label="Swipe actions">
+                  <div className="tinder-dock-item">
+                    <button
+                      type="button"
+                      className="dock-btn dock-sm dock-rewind"
+                      onClick={handleUndo}
+                      disabled={history.length === 0}
+                      title="Undo last swipe (Z)"
+                      aria-label="Undo last swipe"
+                    >
+                      <RotateCcw size={18} strokeWidth={2.3} />
+                    </button>
+                    <span className="dock-label">Undo</span>
+                  </div>
+
+                  <div className="tinder-dock-item">
+                    <button
+                      type="button"
+                      className={`dock-btn dock-lg dock-nope ${dragFeedback.intent === 'left' ? 'is-hot' : ''}`}
+                      onClick={() => setExternalTrigger('left')}
+                      title="Not interested (Swipe Left / ←)"
+                      aria-label="Nope"
+                    >
+                      <X size={30} strokeWidth={2.8} />
+                    </button>
+                    <span className="dock-label nope">Nope</span>
+                  </div>
+
+                  <div className="tinder-dock-item">
+                    <button
+                      type="button"
+                      className={`dock-btn dock-md dock-loved ${dragFeedback.intent === 'up' ? 'is-hot' : ''}`}
+                      onClick={() => setExternalTrigger('up')}
+                      title="Already seen & loved it — teaches your taste without adding to rewatch queue (Swipe Up / ↑)"
+                      aria-label="Seen and loved it"
+                    >
+                      <Star size={22} fill="currentColor" />
+                    </button>
+                    <span className="dock-label loved">Seen &amp; Loved</span>
+                  </div>
+
+                  <div className="tinder-dock-item">
+                    <button
+                      type="button"
+                      className={`dock-btn dock-lg dock-watch ${dragFeedback.intent === 'right' ? 'is-hot' : ''}`}
+                      onClick={() => setExternalTrigger('right')}
+                      title="Want to watch — matches with watch partners (Swipe Right / →)"
+                      aria-label="Want to watch"
+                    >
+                      <Heart size={28} fill="currentColor" />
+                    </button>
+                    <span className="dock-label watch">Watch</span>
+                  </div>
+
+                  <div className="tinder-dock-item">
+                    <button
+                      type="button"
+                      className="dock-btn dock-sm dock-meh"
+                      onClick={() => setExternalTrigger('down')}
+                      title="Already seen it, meh (↓)"
+                      aria-label="Seen it, meh"
+                    >
+                      <EyeOff size={18} strokeWidth={2.2} />
+                    </button>
+                    <span className="dock-label">Seen · Meh</span>
+                  </div>
+                </div>
+
+                <p className="tinder-gesture-tip">
+                  <span>← Nope</span>
+                  <span className="sep">·</span>
+                  <span>↑ Seen &amp; Loved</span>
+                  <span className="sep">·</span>
+                  <span>→ Watch</span>
+                  <span className="sep">·</span>
+                  <span>Hold poster for trailer</span>
+                </p>
+              </>
+            ) : (
+              <div className="tinder-empty">
+                <h2>You’ve swiped every movie in this filter</h2>
+                <p>Switch back to All movies or widen availability to keep discovering.</p>
                 <button
                   type="button"
-                  className="swipe-btn small"
-                  onClick={handleUndo}
-                  disabled={history.length === 0}
-                  title="Undo last swipe (Z)"
-                  aria-label="Undo last swipe"
+                  className="tinder-cta-btn"
+                  onClick={() => {
+                    setSourceFilter('all');
+                    setAvailFilter('all');
+                    setServiceFilter('all');
+                  }}
                 >
-                  <RotateCcw size={18} />
-                </button>
-
-                <button
-                  type="button"
-                  className="swipe-btn pass"
-                  onClick={() => setExternalTrigger('left')}
-                  title="Pass (Left arrow)"
-                  aria-label="Pass on movie"
-                >
-                  <X size={26} strokeWidth={2.4} />
-                </button>
-
-                <button
-                  type="button"
-                  className="swipe-btn small"
-                  onClick={() => handleMarkWatched(topMovie)}
-                  title="Already watched"
-                  aria-label="Mark as already watched"
-                >
-                  <Check size={18} />
-                </button>
-
-                <button
-                  type="button"
-                  className="swipe-btn like"
-                  onClick={() => setExternalTrigger('right')}
-                  title="Like / Want to watch (Right arrow)"
-                  aria-label="Like movie"
-                >
-                  <Heart size={25} fill="currentColor" />
-                </button>
-
-                <button
-                  type="button"
-                  className="swipe-btn small"
-                  onClick={() => openModal(topMovie, false)}
-                  title="Details & synopsis (I)"
-                  aria-label="Movie details"
-                >
-                  <Info size={18} />
+                  Show all movies
                 </button>
               </div>
+            )}
+          </div>
 
-              <p className="swipe-hint">
-                Swipe left or right · <strong>Press &amp; hold poster</strong> for portrait preview · Tap for details
-              </p>
-            </>
-          ) : (
-            <div className="empty-state">
-              <h2>You’ve swiped through this deck!</h2>
-              <p>Try switching to All movies or loosening the availability filter to discover more picks.</p>
-              <button
-                type="button"
-                className="btn-solid"
-                onClick={() => {
-                  setSourceFilter('all');
-                  setAvailFilter('all');
-                  setServiceFilter('all');
-                }}
-              >
-                Show all movies
-              </button>
+          {/* Full-Stage Tinder "IT'S A MATCH!" Celebration Overlay */}
+          {matchOverlay && (
+            <div className="match-celebration" role="dialog" aria-label="It's a match">
+              <div className="match-celebration-inner">
+                <div className="match-celebration-eyebrow">IT’S A MATCH!</div>
+                <p className="match-celebration-sub">
+                  You and <strong>{matchOverlay.partners.map((p) => p.name).join(' & ')}</strong> both want to watch
+                </p>
+
+                <div className="match-celebration-visual">
+                  {matchOverlay.movie.posterUrl && (
+                    <img
+                      src={matchOverlay.movie.posterUrl}
+                      alt={matchOverlay.movie.title}
+                      className="match-celebration-poster"
+                    />
+                  )}
+                  <div className="match-celebration-avatars">
+                    <span className="match-big-avatar" style={{ background: currentProfile.avatarColor }}>
+                      {currentProfile.name.slice(0, 1).toUpperCase()}
+                    </span>
+                    {matchOverlay.partners.map((p) => (
+                      <span key={p.id} className="match-big-avatar" style={{ background: p.avatarColor }}>
+                        {p.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <h3 className="match-celebration-title">{matchOverlay.movie.title}</h3>
+                <AvailabilityBadges availability={matchOverlay.movie.availability} onCard />
+
+                <div className="match-celebration-actions">
+                  <button
+                    type="button"
+                    className="tinder-cta-btn"
+                    onClick={() => {
+                      setMatchOverlay(null);
+                      setSubTab('matches');
+                    }}
+                  >
+                    View Matches
+                  </button>
+                  <button
+                    type="button"
+                    className="tinder-ghost-btn"
+                    onClick={() => setMatchOverlay(null)}
+                  >
+                    Keep Swiping
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>
-      )}
+      ) : (
+        <>
+          {/* Clean Sub-Nav Bar for Matches / Solo / Partners list views */}
+          <div className="swipe-subbar">
+            <div className="segmented" role="tablist" aria-label="Swipe sections">
+              <button
+                type="button"
+                role="tab"
+                className="seg-btn"
+                onClick={() => setSubTab('deck')}
+              >
+                <Flame size={13} />
+                <span>Swipe</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === 'matches'}
+                className={`seg-btn ${subTab === 'matches' ? 'active' : ''}`}
+                onClick={() => {
+                  setSubTab('matches');
+                  loadMatches();
+                }}
+              >
+                <Heart size={13} />
+                <span>Matches</span>
+                {matchCount > 0 && <span className="subtab-count">{matchCount}</span>}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === 'solo'}
+                className={`seg-btn ${subTab === 'solo' ? 'active' : ''}`}
+                onClick={() => {
+                  setSubTab('solo');
+                  loadMatches();
+                }}
+              >
+                <User size={13} />
+                <span>Solo Watch</span>
+                {soloPassedCount > 0 && <span className="subtab-count muted">{soloPassedCount}</span>}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === 'partners'}
+                className={`seg-btn ${subTab === 'partners' ? 'active' : ''}`}
+                onClick={() => setSubTab('partners')}
+              >
+                <Users size={13} />
+                <span>Partners</span>
+                {bootstrap.partners.length > 0 && (
+                  <span className="subtab-count muted">{bootstrap.partners.length}</span>
+                )}
+              </button>
+            </div>
 
-      {/* SUBTAB 2: SHARED MATCHES */}
-      {subTab === 'matches' &&
-        (matchesLoading && !matchesData ? (
-          <div className="swipe-loading-box">
-            <Loader2 size={18} className="spin" />
-            <span>Loading matches…</span>
+            <div className="swipe-profile-bar">
+              <button
+                type="button"
+                className="active-profile-pill clickable"
+                onClick={() => setSubTab('partners')}
+                title={`Signed in as ${currentProfile.email ?? currentProfile.name}`}
+              >
+                <span className="mini-dot" style={{ background: currentProfile.avatarColor }} />
+                <span>{currentProfile.name}</span>
+              </button>
+              {bootstrap.authMode === 'google' && (
+                <a
+                  href={bootstrap.logoutUrl || '/auth/logout'}
+                  className="btn-plain"
+                  title={`Sign out (${currentProfile.email ?? ''})`}
+                >
+                  <LogOut size={13} />
+                  <span>Sign out</span>
+                </a>
+              )}
+            </div>
           </div>
-        ) : (
-          <MatchesListView
-            partners={matchesData?.partners ?? []}
-            matches={matchesData?.matches ?? []}
-            userServices={currentProfile.services}
-            onPreview={(m) => openModal(m, true)}
-            onMarkWatched={handleMarkWatched}
-            onGoToPartners={() => setSubTab('partners')}
-            onGoToDeck={() => setSubTab('deck')}
-          />
-        ))}
 
-      {/* SUBTAB 3: SOLO WATCHLIST */}
-      {subTab === 'solo' &&
-        (matchesLoading && !matchesData ? (
-          <div className="swipe-loading-box">
-            <Loader2 size={18} className="spin" />
-            <span>Loading solo picks…</span>
-          </div>
-        ) : (
-          <SoloWatchListView
-            partners={matchesData?.partners ?? []}
-            solo={matchesData?.solo ?? []}
-            userServices={currentProfile.services}
-            onPreview={(m) => openModal(m, true)}
-            onMarkWatched={handleMarkWatched}
-            onGoToPartners={() => setSubTab('partners')}
-            onGoToDeck={() => setSubTab('deck')}
-          />
-        ))}
+          {subTab === 'matches' &&
+            (matchesLoading && !matchesData ? (
+              <div className="swipe-loading-box">
+                <Loader2 size={18} className="spin" />
+                <span>Loading matches…</span>
+              </div>
+            ) : (
+              <MatchesListView
+                partners={matchesData?.partners ?? []}
+                matches={matchesData?.matches ?? []}
+                userServices={currentProfile.services}
+                onPreview={(m) => openModal(m, true)}
+                onMarkWatched={(m) => handleMarkWatchedFromList(m, 'loved')}
+                onGoToPartners={() => setSubTab('partners')}
+                onGoToDeck={() => setSubTab('deck')}
+              />
+            ))}
 
-      {/* SUBTAB 4: PARTNERS & ACCOUNT */}
-      {subTab === 'partners' && (
-        <PartnersSetup
-          bootstrap={bootstrap}
-          onRefresh={async () => {
-            await loadBootstrap();
-            await loadMatches();
-          }}
-        />
+          {subTab === 'solo' &&
+            (matchesLoading && !matchesData ? (
+              <div className="swipe-loading-box">
+                <Loader2 size={18} className="spin" />
+                <span>Loading solo picks…</span>
+              </div>
+            ) : (
+              <SoloWatchListView
+                partners={matchesData?.partners ?? []}
+                solo={matchesData?.solo ?? []}
+                userServices={currentProfile.services}
+                onPreview={(m) => openModal(m, true)}
+                onMarkWatched={(m) => handleMarkWatchedFromList(m, 'loved')}
+                onGoToPartners={() => setSubTab('partners')}
+                onGoToDeck={() => setSubTab('deck')}
+              />
+            ))}
+
+          {subTab === 'partners' && (
+            <PartnersSetup
+              bootstrap={bootstrap}
+              onRefresh={async () => {
+                await loadBootstrap();
+                await loadMatches();
+              }}
+            />
+          )}
+        </>
       )}
 
       <MovieDetailModal
@@ -801,7 +958,7 @@ export function SwipeView({ zip }: SwipeViewProps) {
         loadingTrailer={detailMovie ? Boolean(loadingTrailers[detailMovie.id]) : false}
         autoPlayPreview={detailAutoPlay}
         onClose={() => setDetailMovie(null)}
-        onMarkWatched={handleMarkWatched}
+        onMarkWatched={(m) => handleMarkWatchedFromList(m, 'loved')}
         onLike={
           subTab === 'deck' && detailMovie?.id === topMovie?.id
             ? () => setExternalTrigger('right')

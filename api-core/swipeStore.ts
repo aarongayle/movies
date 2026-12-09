@@ -72,7 +72,7 @@ export class SwipeStore {
           if (s.profile_id !== p.id) continue;
           if (s.decision === 'like') likeCount++;
           else if (s.decision === 'dislike') dislikeCount++;
-          else if (s.decision === 'watched') watchedCount++;
+          else if (s.decision === 'watched' || s.decision === 'loved') watchedCount++;
         }
         return {
           id: p.id,
@@ -111,7 +111,7 @@ export class SwipeStore {
         p.created_at,
         COALESCE(SUM(CASE WHEN s.decision = 'like' THEN 1 ELSE 0 END), 0) AS like_count,
         COALESCE(SUM(CASE WHEN s.decision = 'dislike' THEN 1 ELSE 0 END), 0) AS dislike_count,
-        COALESCE(SUM(CASE WHEN s.decision = 'watched' THEN 1 ELSE 0 END), 0) AS watched_count
+        COALESCE(SUM(CASE WHEN s.decision IN ('watched', 'loved') THEN 1 ELSE 0 END), 0) AS watched_count
       FROM profiles p
       LEFT JOIN swipes s ON s.profile_id = p.id
       GROUP BY p.id

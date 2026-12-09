@@ -394,8 +394,8 @@ export async function handleSwipeRequest(
 
       const movieId = (body.movieId || '').trim();
       const decision = body.decision;
-      if (!movieId || !decision || !['like', 'dislike', 'watched'].includes(decision)) {
-        return json({ error: 'movieId and decision (like | dislike | watched) are required.' }, 400);
+      if (!movieId || !decision || !['like', 'dislike', 'loved', 'watched'].includes(decision)) {
+        return json({ error: 'movieId and decision (like | dislike | loved | watched) are required.' }, 400);
       }
 
       await store.recordSwipe(current.id, movieId, decision, body.movie);
@@ -494,7 +494,7 @@ export async function handleSwipeRequest(
       const movie = movieMap.get(swipe.movieId);
       if (!movie) continue;
 
-      if (swipe.decision === 'watched') {
+      if (swipe.decision === 'watched' || swipe.decision === 'loved') {
         watched.push(movie);
         continue;
       }

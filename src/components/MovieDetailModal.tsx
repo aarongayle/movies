@@ -233,7 +233,7 @@ export function MovieDetailModal({
                     onClose();
                   }}
                 >
-                  Pass
+                  Nope
                 </button>
               )}
               {onLike && (
@@ -245,7 +245,7 @@ export function MovieDetailModal({
                     onClose();
                   }}
                 >
-                  Like
+                  Want to Watch
                 </button>
               )}
               {onMarkWatched && (
@@ -258,7 +258,7 @@ export function MovieDetailModal({
                   }}
                 >
                   <Check size={14} />
-                  <span>Already Watched</span>
+                  <span>Seen &amp; Loved</span>
                 </button>
               )}
               {movie.rtUrl && (
